@@ -246,6 +246,35 @@ npm view stripe-audit version      # → the version you just published
 npx stripe-audit --version
 ```
 
+### 6.1 Advance the moving major tag on the mirror (do NOT skip)
+
+The composite Action is consumed from the mirror's git tree, and both
+[`README.md`](../README.md) and [`examples/github-action.yml`](../examples/github-action.yml)
+document the pin as `uses: salhakim/stripe-audit@v0`. That `v0` is a **moving**
+major tag: it must be re-pointed at each release, or every Action consumer
+following the documented pin silently keeps running an older tree.
+
+```bash
+# On the mirror, after the version tag exists (§6) and the sync has landed (§3.5):
+SHA=$(gh api repos/salhakim/stripe-audit/commits/vX.Y.Z --jq '.sha')
+gh api -X PATCH repos/salhakim/stripe-audit/git/refs/tags/v0 -f sha="$SHA" -F force=true
+
+# Verify it resolves to the tree you just shipped:
+gh api "repos/salhakim/stripe-audit/contents/package.json?ref=v0" --jq '.content' \
+  | base64 -d | node -p "JSON.parse(require('fs').readFileSync(0,'utf8')).version"
+```
+
+> **Why this step is written down rather than assumed.** It was missed for
+> v0.2.1, v0.2.2 and v0.2.3 — `v0` sat on the v0.2.0 tree for three releases while
+> the README told new users to pin it, so the documented path handed them a
+> three-release-old Action. Caught and corrected in the v0.3.0 release. A release
+> step that depends on someone remembering is the same failure mode that left the
+> export guard's ID range un-widened; both are now explicit.
+>
+> Move `v0` only within the `0.x` line. A `v1` release starts a new moving tag and
+> leaves `v0` frozen at the last `0.x` release, which is the whole point of the
+> major pin.
+
 ---
 
 ## 7. CI publish with provenance (recommended for v0.2.1+)
@@ -323,3 +352,5 @@ public source commit and the `release.yml` run that built it.
 | Publish | `cd "$DEST" && npm ci && npm run build && npm publish --access public` | registry accepts |
 | CI publish (provenance) | `Actions → release → Run workflow` (public mirror) | `npm view stripe-audit dist.attestations` populated |
 | Tag | `git tag -a vX.Y.Z && git push --tags` | tag visible |
+| Move major tag | `gh api -X PATCH …/git/refs/tags/v0 -f sha=<vX.Y.Z sha> -F force=true` (§6.1) | `?ref=v0` package.json = the shipped version |
+| GitHub Release | `gh release create vX.Y.Z --repo salhakim/stripe-audit --notes-file <changelog section>` | release listed, `--latest` on the newest |

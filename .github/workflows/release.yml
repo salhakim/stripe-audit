@@ -32,34 +32,55 @@ jobs:
       contents: read
       id-token: write # OIDC token minted for npm provenance attestation
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           registry-url: 'https://registry.npmjs.org'
-          cache: npm
-      - run: npm ci
+          # No dependency cache in the publish job: a poisoned cache entry would
+          # run with id-token:write and the npm token in reach (setup-node's
+          # documented publish posture — see docs/advanced-usage.md).
+          package-manager-cache: false
+      # --ignore-scripts: no third-party install script runs in the job that
+      # publishes (esbuild's platform binary arrives via optionalDependencies,
+      # so the build does not need its postinstall).
+      - run: npm ci --ignore-scripts
       - run: npm run build
 
       # Fail-closed pre-publish smoke. The restricted read-only key is referenced
       # ONLY by secret name and never echoed. The reference account carries known
-      # high+ findings, so `--fail-on high` MUST exit non-zero; a zero exit means
-      # detection regressed → block the release. --output json keeps the key out
-      # of any rendered summary (the JSON reporter never emits key material).
+      # high+ findings, so `--fail-on high` MUST exit EXACTLY 1 (EXIT_FINDINGS,
+      # see src/exit-codes.ts). 0 means detection regressed; 2 (config — e.g. a
+      # missing key) and 3 (Stripe API / transport) mean the audit never ran —
+      # all three block the release. --output json keeps the key out of any
+      # rendered summary (the JSON reporter never emits key material).
+      # test/smoke-gate.test.ts pins this block's exit semantics.
       - name: pre-publish smoke (fail-closed on a broken reference account)
         env:
           STRIPE_SECRET_KEY: ${{ secrets.STRIPE_AUDIT_RELEASE_KEY }}
         run: |
           set -euo pipefail
+          if [ -z "${STRIPE_SECRET_KEY:-}" ]; then
+            echo "::error::STRIPE_AUDIT_RELEASE_KEY is empty or unset — the reference-account key is not provisioned; blocking release."
+            exit 1
+          fi
           set +e
           node dist/cli.js --output json --fail-on high > "$RUNNER_TEMP/smoke.json"
           code=$?
           set -e
-          if [ "$code" -eq 0 ]; then
-            echo "::error::pre-publish smoke went GREEN on the broken reference account — detection regressed; blocking release."
-            exit 1
-          fi
-          echo "pre-publish smoke correctly flagged the reference account (exit $code); proceeding to publish."
+          case "$code" in
+            1)
+              echo "pre-publish smoke correctly flagged the reference account (exit 1); proceeding to publish."
+              ;;
+            0)
+              echo "::error::pre-publish smoke went GREEN on the broken reference account — detection regressed; blocking release."
+              exit 1
+              ;;
+            *)
+              echo "::error::pre-publish smoke did not complete an audit (exit $code; 2 = config error, 3 = Stripe API/transport error); blocking release."
+              exit 1
+              ;;
+          esac
 
       # Provenance publish. The npm token is sourced by secret name; setup-node's
       # registry-url wires NODE_AUTH_TOKEN into the publish. --provenance requires

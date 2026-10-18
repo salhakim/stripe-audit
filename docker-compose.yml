@@ -14,7 +14,7 @@
 #   npm run stripe-mock:down      # stop
 services:
   stripe-mock:
-    image: stripe/stripe-mock:v0.201.0@sha256:6a3fbbb37639a15525f8df5ae6995a9da21d5e827b897898a47a88e2b6e3790b
+    image: stripe/stripe-mock:v0.206.0@sha256:aeb96b83e87a893d2ac005e363ac01ffa6e59a5ad85b49c155dfc9129de02e78
     ports:
       - "12111:12111" # HTTP  — STRIPE_MOCK_HOST/PORT in test/fetcher.test.ts
       - "12112:12112" # HTTPS — unused by the suite; exposed for parity

@@ -5,6 +5,35 @@ All notable changes to **stripe-audit** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **GitHub Action: sticky PR comment now runs on `actions/github-script` v9**
+  (was v7.1.0, which runs on the deprecated Node 20 runtime), still pinned by
+  commit SHA. GitHub-hosted runners need no change. **Self-hosted runners must
+  be on Actions Runner v2.327.1 or newer**, the minimum for the Node 24 action
+  runtime. The comment script uses only `github.paginate` and
+  `github.rest.issues.*`, which v9 leaves unchanged.
+
+### Fixed
+
+- **Release smoke gate fails closed on a run that never audited.** The
+  pre-publish smoke in `release.yml` treated any non-zero exit as "the broken
+  reference account was flagged", so a missing `STRIPE_AUDIT_RELEASE_KEY`
+  (exit `2`, config error) or a rejected key (exit `3`) would have let the
+  publish proceed. The gate now requires the key to be set and passes **only**
+  on exit `1` (findings at/above `--fail-on high`); exit `0`, `2` and `3` all
+  block the release.
+
+### Security
+
+- **Hardened the publish job.** `release.yml` no longer restores an npm
+  dependency cache (`package-manager-cache: false`) and installs with
+  `npm ci --ignore-scripts`, so neither a poisoned cache entry nor a
+  third-party install script runs alongside the OIDC provenance token and the
+  npm token. This follows `actions/setup-node`'s documented publish posture.
+
 ## [0.3.0] — 2026-07-29
 
 Rule-catalog re-grounding: **43 rules** (35 `base` + 8 `deep`), up from 40. Three
