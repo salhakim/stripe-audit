@@ -1,0 +1,5 @@
+{
+  "expectedRuleIds": [
+    "SUBSCRIPTION_INVOICE_FINALIZATION_FAILED"
+  ]
+}

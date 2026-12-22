@@ -12,21 +12,28 @@
  * the key prefix cross-checked against `livemode` — never from account status.
  *
  * Every rule declares `requires: ['account']`, so the cluster derives to base tier.
+ * The three key rules set `keyLevel`: they judge the key itself, so they must still
+ * run when the account region was refused.
  * (API_VERSION_OUTDATED was dropped — the account's true default API version
- * is unobservable through stripe-node; see COVERAGE.md.)
+ * is unobservable through stripe-node; see docs/rules.md.)
  */
 import { defineRule } from '../define-rule'
 import type { Rule } from '../types'
 import { buildFinding } from './_finding'
 import { DOCS } from './_docs'
 
-/** A test-prefixed key whose server livemode signal says live — a dangerous mode mismatch. */
+/**
+ * A test-prefixed key whose server livemode signal says live. Stripe's key model
+ * should make this impossible (a test key only reads test data), so seeing it means
+ * the environment or a proxy is misrouting requests: `high`, not `critical`.
+ */
 export const TEST_KEY_DETECTED_LIVE: Rule = defineRule({
   id: 'TEST_KEY_DETECTED_LIVE',
   name: 'Test-mode key against live data',
-  severity: 'critical',
+  severity: 'high',
   category: 'security',
   requires: ['account'],
+  keyLevel: true,
   check: (snapshot) => {
     // Mode = key prefix (accountMode) cross-checked against the server livemode.
     if (!(snapshot.accountMode === 'test' && snapshot.livemode === true)) return []
@@ -51,6 +58,7 @@ export const LIVE_KEY_DETECTED_TEST: Rule = defineRule({
   severity: 'high',
   category: 'security',
   requires: ['account'],
+  keyLevel: true,
   check: (snapshot) => {
     if (!(snapshot.accountMode === 'live' && snapshot.livemode === false)) return []
     return [
@@ -74,14 +82,35 @@ export const RESTRICTED_KEY_PERMISSION_PROBE: Rule = defineRule({
   severity: 'info',
   category: 'security',
   requires: ['account'],
+  keyLevel: true,
   check: (snapshot) => {
-    const denied = snapshot.scopeProbe.filter((g) => !g.granted).map((g) => g.scope)
-    if (denied.length === 0) return []
+    const notRead = snapshot.scopeProbe.filter((g) => !g.granted)
+    const denied = notRead.filter((g) => !g.unavailable).map((g) => g.scope)
+    // A region Stripe answered 404 for is not a permission gap: nothing to grant.
+    const unavailable = notRead.filter((g) => g.unavailable).map((g) => g.scope)
+    if (denied.length === 0 && unavailable.length === 0) return []
+    const parts: string[] = []
+    if (denied.length > 0) {
+      parts.push(
+        `The audit key could not read: ${denied.join(', ')}. (This is expected if you intentionally scoped the key narrower than the regions the audit reads.)`,
+      )
+    }
+    if (unavailable.length > 0) {
+      parts.push(
+        `Stripe did not serve the endpoint for: ${unavailable.join(', ')} (HTTP 404), so it is not available to this account or environment.`,
+      )
+    }
     return [
       buildFinding(RESTRICTED_KEY_PERMISSION_PROBE, {
-        title: 'Restricted key did not grant every read scope',
-        description: `The audit key could not read: ${denied.join(', ')}. Rules over those regions were skipped, so this audit is partial. (This is expected if you intentionally scoped the key narrower than the audit's 6 read regions.)`,
-        remediation: `Grant the key read access to ${denied.join(', ')} for a complete audit, or accept the reduced coverage.`,
+        title:
+          denied.length > 0
+            ? 'Restricted key did not grant every read scope'
+            : 'Some regions could not be read',
+        description: `${parts.join(' ')} Rules that require those regions were skipped, so this audit is partial.`,
+        remediation:
+          denied.length > 0
+            ? `Grant the key read access to ${denied.join(', ')} for a complete audit, or accept the reduced coverage.`
+            : 'Nothing to grant. Run against an account where the endpoint is available for a complete audit.',
         docsUrl: DOCS.restrictedKeys,
         affectedResourceId: null,
         affectedResourceType: 'account',

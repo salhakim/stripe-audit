@@ -6,7 +6,7 @@ import { buildAuditResult, renderConsole, stripAnsi } from '../../src/report'
 import type { BuildAuditResultOptions } from '../../src/report'
 import type { StripeAccountSnapshot } from '../../src/types'
 
-const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-12-16.endive.json'
 const loadSnap = () => JSON.parse(readFileSync(FIXTURE, 'utf8')) as StripeAccountSnapshot
 
 function demoResult(opts: Partial<BuildAuditResultOptions> = {}) {
@@ -92,7 +92,7 @@ describe('renderConsole — basic severity-grouped (default reporter)', () => {
   })
 
   it('shows the pinned Stripe API version as contiguous text', () => {
-    expect(plain()).toContain('2026-06-24.dahlia')
+    expect(plain()).toContain('2026-12-16.endive')
   })
 
   it('renders no Stripe key substring (even before ANSI stripping)', () => {

@@ -23,8 +23,8 @@ import type { StripeAccountSnapshot } from '../../src/types'
  */
 const BASELINE_DIR = 'test/fixtures/baseline'
 const loadSnap = (p: string) => JSON.parse(readFileSync(p, 'utf8')) as StripeAccountSnapshot
-const before = loadSnap(join(BASELINE_DIR, 'before@2026-06-24.dahlia.json'))
-const after = loadSnap(join(BASELINE_DIR, 'after@2026-06-24.dahlia.json'))
+const before = loadSnap(join(BASELINE_DIR, 'before@2026-12-16.endive.json'))
+const after = loadSnap(join(BASELINE_DIR, 'after@2026-12-16.endive.json'))
 
 /** Options that route decideExit through the baseline gate (as `--baseline <file>` does). */
 const GATED: CliOptions = { checkBaseline: 'baseline.json' }

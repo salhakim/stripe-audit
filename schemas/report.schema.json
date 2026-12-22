@@ -1,0 +1,422 @@
+{
+  "$id": "https://unpkg.com/stripe-audit/schemas/report.schema.json",
+  "title": "stripe-audit report",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1,
+      "description": "Report contract version."
+    },
+    "version": {
+      "type": "string",
+      "description": "stripe-audit version that produced the report."
+    },
+    "stripeApiVersion": {
+      "type": "string",
+      "description": "Pinned Stripe API version, e.g. 2026-12-16.endive."
+    },
+    "accountMode": {
+      "type": "string",
+      "enum": [
+        "test",
+        "live"
+      ]
+    },
+    "auditDate": {
+      "type": "string",
+      "description": "ISO-8601 time the report was assembled."
+    },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "critical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "medium": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "info": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Active findings."
+        },
+        "rulesRun": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rules evaluated (catalog size minus skipped)."
+        },
+        "rulesPassed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Rules that ran and produced no finding, active or suppressed."
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "0–100; each failing rule deducts its severity weight once."
+        },
+        "grade": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D",
+            "F"
+          ]
+        },
+        "suppressed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Findings muted by --ignore or config."
+        }
+      },
+      "required": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info",
+        "total",
+        "rulesRun",
+        "rulesPassed",
+        "score",
+        "grade",
+        "suppressed"
+      ],
+      "additionalProperties": false,
+      "description": "Severity tally and score."
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "description": "Stable rule identifier, e.g. WEBHOOK_SELECT_ALL."
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "Finding severity, worst first."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "webhooks",
+              "billing",
+              "security",
+              "configuration",
+              "payments",
+              "pricing"
+            ],
+            "description": "The audit domain a rule belongs to."
+          },
+          "title": {
+            "type": "string",
+            "description": "One-line consequence of the misconfiguration."
+          },
+          "affectedResourceId": {
+            "description": "Stripe id of the affected object; null for an account-wide finding.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "affectedResourceType": {
+            "type": "string",
+            "description": "Kind of object, e.g. 'price'; 'account' when account-wide."
+          },
+          "description": {
+            "type": "string",
+            "description": "What is wrong and why it costs revenue."
+          },
+          "remediation": {
+            "type": "string",
+            "description": "The one action that clears the finding."
+          },
+          "docsUrl": {
+            "type": "string",
+            "description": "Stripe documentation for the fix."
+          },
+          "estimatedImpact": {
+            "description": "Optional human-readable impact estimate.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ruleId",
+          "severity",
+          "category",
+          "title",
+          "affectedResourceId",
+          "affectedResourceType",
+          "description",
+          "remediation",
+          "docsUrl"
+        ],
+        "additionalProperties": false,
+        "description": "One misconfiguration on one resource."
+      },
+      "description": "Every active finding, one per resource."
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "requires-deep",
+              "deep-scope-not-granted",
+              "scope-not-granted"
+            ],
+            "description": "Why the rule did not run. A skipped rule is never counted as passed."
+          }
+        },
+        "required": [
+          "ruleId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "A rule that was not evaluated."
+      }
+    },
+    "truncated": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "account",
+          "webhook_endpoints",
+          "products",
+          "prices",
+          "billing_portal",
+          "tax",
+          "subscriptions",
+          "radar",
+          "meters",
+          "event_destinations",
+          "coupons"
+        ],
+        "description": "A region of the Stripe account the audit reads."
+      },
+      "description": "Regions cut off at the fetch cap. Non-empty means a partial audit."
+    },
+    "denied": {
+      "description": "Regions the key was refused. Present only when non-empty; means a partial audit.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "account",
+          "webhook_endpoints",
+          "products",
+          "prices",
+          "billing_portal",
+          "tax",
+          "subscriptions",
+          "radar",
+          "meters",
+          "event_destinations",
+          "coupons"
+        ],
+        "description": "A region of the Stripe account the audit reads."
+      }
+    },
+    "filter": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "info"
+            ],
+            "description": "Finding severity, worst first."
+          }
+        },
+        "category": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "webhooks",
+              "billing",
+              "security",
+              "configuration",
+              "payments",
+              "pricing"
+            ],
+            "description": "The audit domain a rule belongs to."
+          }
+        }
+      },
+      "additionalProperties": false,
+      "description": "Present only when --severity or --category limited the run."
+    },
+    "baseline": {
+      "type": "object",
+      "properties": {
+        "newFindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ruleId": {
+                "type": "string",
+                "description": "Stable rule identifier, e.g. WEBHOOK_SELECT_ALL."
+              },
+              "severity": {
+                "type": "string",
+                "enum": [
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  "info"
+                ],
+                "description": "Finding severity, worst first."
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "webhooks",
+                  "billing",
+                  "security",
+                  "configuration",
+                  "payments",
+                  "pricing"
+                ],
+                "description": "The audit domain a rule belongs to."
+              },
+              "title": {
+                "type": "string",
+                "description": "One-line consequence of the misconfiguration."
+              },
+              "affectedResourceId": {
+                "description": "Stripe id of the affected object; null for an account-wide finding.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "affectedResourceType": {
+                "type": "string",
+                "description": "Kind of object, e.g. 'price'; 'account' when account-wide."
+              },
+              "description": {
+                "type": "string",
+                "description": "What is wrong and why it costs revenue."
+              },
+              "remediation": {
+                "type": "string",
+                "description": "The one action that clears the finding."
+              },
+              "docsUrl": {
+                "type": "string",
+                "description": "Stripe documentation for the fix."
+              },
+              "estimatedImpact": {
+                "description": "Optional human-readable impact estimate.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "ruleId",
+              "severity",
+              "category",
+              "title",
+              "affectedResourceId",
+              "affectedResourceType",
+              "description",
+              "remediation",
+              "docsUrl"
+            ],
+            "additionalProperties": false,
+            "description": "One misconfiguration on one resource."
+          },
+          "description": "Findings not in the baseline."
+        },
+        "resolvedFindings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Baseline fingerprints that are gone."
+        },
+        "scoreDelta": {
+          "type": "number",
+          "description": "Score now minus baseline score."
+        },
+        "regression": {
+          "type": "boolean",
+          "description": "True when there is at least one new finding."
+        }
+      },
+      "required": [
+        "newFindings",
+        "resolvedFindings",
+        "scoreDelta",
+        "regression"
+      ],
+      "additionalProperties": false,
+      "description": "Present only when --baseline was given."
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "version",
+    "stripeApiVersion",
+    "accountMode",
+    "auditDate",
+    "summary",
+    "findings",
+    "skipped",
+    "truncated"
+  ],
+  "additionalProperties": false,
+  "description": "stripe-audit JSON report (--output json)."
+}

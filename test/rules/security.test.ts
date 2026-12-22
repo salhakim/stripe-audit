@@ -33,7 +33,7 @@ function makeSnapshot(
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive' },
+    taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive', provider: 'stripe', headOffice: null, hasActiveRegistration: true },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
@@ -59,7 +59,8 @@ describe('TEST_KEY_DETECTED_LIVE / LIVE_KEY_DETECTED_TEST (prefix vs livemode)',
   it('TEST_KEY_DETECTED_LIVE fires on a test prefix + livemode true', () => {
     const findings = TEST_KEY_DETECTED_LIVE.check(makeSnapshot({ accountMode: 'test', livemode: true }))
     expect(findings).toHaveLength(1)
-    expect(findings[0].severity).toBe('critical')
+    // high, not critical: Stripe's key model should make this state impossible.
+    expect(findings[0].severity).toBe('high')
   })
   it('LIVE_KEY_DETECTED_TEST fires on a live prefix + livemode false', () => {
     const findings = LIVE_KEY_DETECTED_TEST.check(makeSnapshot({ accountMode: 'live', livemode: false }))
@@ -84,6 +85,27 @@ describe('RESTRICTED_KEY_PERMISSION_PROBE', () => {
     expect(findings[0].severity).toBe('info')
     expect(findings[0].description).toContain('tax')
     expect(findings[0].description).toContain('prices')
+  })
+  it('reports a 404-unavailable region as unavailable, not as a permission to grant', () => {
+    const scopeProbe: ScopeGrant[] = [
+      { scope: 'account', granted: true },
+      { scope: 'event_destinations', granted: false, unavailable: true },
+    ]
+    const [finding] = RESTRICTED_KEY_PERMISSION_PROBE.check(makeSnapshot({ scopeProbe }))
+    expect(finding.title).toBe('Some regions could not be read')
+    expect(finding.description).toContain('did not serve the endpoint for: event_destinations (HTTP 404)')
+    expect(finding.description).not.toContain('could not read: event_destinations')
+    expect(finding.remediation).toMatch(/^Nothing to grant/)
+  })
+  it('lists denied and unavailable regions separately and asks to grant only the denied ones', () => {
+    const scopeProbe: ScopeGrant[] = [
+      { scope: 'tax', granted: false },
+      { scope: 'event_destinations', granted: false, unavailable: true },
+    ]
+    const [finding] = RESTRICTED_KEY_PERMISSION_PROBE.check(makeSnapshot({ scopeProbe }))
+    expect(finding.description).toContain('could not read: tax.')
+    expect(finding.description).toContain('event_destinations (HTTP 404)')
+    expect(finding.remediation).toContain('read access to tax for')
   })
   it('returns [] when all scopes are granted, or when scopeProbe is empty', () => {
     expect(

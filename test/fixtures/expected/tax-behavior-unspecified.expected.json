@@ -1,0 +1,6 @@
+{
+  "expectedRuleIds": [
+    "DEFAULT_TAX_BEHAVIOR_UNSET",
+    "PRICE_TAX_BEHAVIOR_UNSPECIFIED"
+  ]
+}

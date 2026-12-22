@@ -16,7 +16,7 @@
  */
 import chalk from 'chalk'
 import { VERSION } from './version'
-import { buildRestrictedKeyLink, buildDeepRestrictedKeyLink } from './deep-link'
+import { buildRestrictedKeyLink, buildDeepRestrictedKeyLink, describePermission } from './deep-link'
 
 /** A horizontal rule sized to the panel width. */
 const RULE = chalk.dim('─'.repeat(64))
@@ -29,7 +29,7 @@ const RULE = chalk.dim('─'.repeat(64))
 export function renderOnboardingPanel(options: { deep?: boolean } = {}): string {
   const link = options.deep ? buildDeepRestrictedKeyLink() : buildRestrictedKeyLink()
   // The exact least-privilege scope checklist: each granted Read, nothing else.
-  const scopeChecklist = link.scopes.map((scope) => `       • ${scope}: Read`).join('\n')
+  const scopeChecklist = link.scopes.map((scope) => `       • ${describePermission(scope)}: Read`).join('\n')
   return [
     RULE,
     `${chalk.bold.cyan('stripe-audit')} ${chalk.dim(`v${VERSION}`)} — read-only Stripe billing audit & lint`,
@@ -41,7 +41,7 @@ export function renderOnboardingPanel(options: { deep?: boolean } = {}): string 
     chalk.green('✓ Read-only — stripe-audit only reads; it never changes anything in your account.'),
     '',
     chalk.bold('How to get started:'),
-    '  1. Create a read-only restricted API key here:',
+    '  1. Create a read-only key here (Create secret key → custom permissions):',
     `       ${chalk.cyan(link.url)}`,
     `     Grant Read on exactly these ${link.scopes.length} resources (set every other resource to None):`,
     scopeChecklist,

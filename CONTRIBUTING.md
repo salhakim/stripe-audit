@@ -75,15 +75,17 @@ single line. Never commit a real API key.
 
 ## Adding or changing a lint rule
 
-Each rule is documented in [`docs/rules.md`](./docs/rules.md), and the full
-coverage census (with the Stripe API version each rule targets) lives in
-[`COVERAGE.md`](./COVERAGE.md). When you add or change a rule:
+Each rule's text (what it detects, why it matters, the fix, the docs link) lives
+in [`src/rules/catalog.ts`](./src/rules/catalog.ts). `docs/rules.md`, `llms.txt`,
+`llms-full.txt` and `--explain` all render from it. When you add or change a rule:
 
 1. Implement the rule and add unit tests covering both the firing and the
-   clean case.
-2. Update `docs/rules.md` with the rule id, what it detects, and the fix.
-3. Update `COVERAGE.md` if the rule adds coverage.
-4. Confirm `npm run check:docs` stays green.
+   clean case, plus a fixture in `test/fixtures/snapshots/` where it fires.
+2. Add or update its entry in `src/rules/catalog.ts`. The `fix` and `docsUrl`
+   must equal what the rule's findings print; `test/rules/catalog.test.ts`
+   checks this.
+3. Run `npm run build && npm run docs:rules` and commit the regenerated files.
+4. Confirm `npm test` and `npm run check:docs` stay green.
 
 ---
 

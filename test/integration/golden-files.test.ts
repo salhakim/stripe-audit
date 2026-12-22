@@ -27,8 +27,8 @@ function firedIds(snap: StripeAccountSnapshot): string[] {
 
 /**
  * Map a snapshot filename to its `<desc>` by stripping the trailing `@<version>`
- * suffix (a date and optional codename, e.g. `@2026-06-24.dahlia`) and the `.json`
- * extension: `clean-account@2026-06-24.dahlia.json` → `clean-account`. The generic
+ * suffix (a date and optional codename, e.g. `@2026-12-16.endive`) and the `.json`
+ * extension: `clean-account@2026-12-16.endive.json` → `clean-account`. The generic
  * suffix regex means a codename or date change does not break discovery.
  */
 function descOf(filename: string): string {
@@ -79,8 +79,8 @@ describe('golden-files — baseline regression seam', () => {
   // string[]. This exercises the real baseline core (writeBaseline + compareBaseline)
   // fed into buildAuditResult({ baseline }) over a committed before/after pair where
   // `after` introduces exactly one new finding vs a clean `before` baseline.
-  const before = loadSnap(join(BASELINE_DIR, 'before@2026-06-24.dahlia.json'))
-  const after = loadSnap(join(BASELINE_DIR, 'after@2026-06-24.dahlia.json'))
+  const before = loadSnap(join(BASELINE_DIR, 'before@2026-12-16.endive.json'))
+  const after = loadSnap(join(BASELINE_DIR, 'after@2026-12-16.endive.json'))
 
   const resultFor = (snap: StripeAccountSnapshot) =>
     buildAuditResult(snap, runRules(snap, ALL_RULES), {
@@ -124,7 +124,7 @@ describe('golden-files — .stripeauditignore suppression case', () => {
   // matching finding lands in `suppressed` (not `active`) and the suppressed tally is
   // non-zero — the suppression seam the score/exit gate reads `active` over.
   it('a matching suppression moves the wildcard-webhook finding to suppressed', () => {
-    const snap = loadSnap(join(SNAP_DIR, 'all-issues@2026-06-24.dahlia.json'))
+    const snap = loadSnap(join(SNAP_DIR, 'all-issues@2026-12-16.endive.json'))
     const findings = runRules(snap, ALL_RULES).findings
 
     const lines = loadIgnoreFile('test/fixtures')

@@ -30,8 +30,9 @@ export interface ScoreResult {
 }
 
 /**
- * Per-finding score deduction by severity. A higher severity deducts more, so
- * adding a higher-severity finding can never raise the score (monotonicity).
+ * Score deduction by severity, applied once per failing rule. A higher severity
+ * deducts more, so adding a higher-severity finding can never raise the score
+ * (monotonicity).
  * `info` deducts 0 — info findings are non-actionable notes, not health problems,
  * so they surface in {@link ScoreResult.worstSeverity} without moving the score.
  */
@@ -75,27 +76,36 @@ export function gradeForScore(score: number): Grade {
 /**
  * Reduce ACTIVE findings to a deterministic `{ score, grade, worstSeverity }`.
  *
- * Score starts at 100 and deducts {@link SEVERITY_PENALTY} per finding, clamped
- * to `[0, 100]`. Zero findings ⇒ `100 / 'A' / null`. Reads ONLY each finding's
- * `severity`, so suppressed/skipped exclusion is the caller's contract — this
- * never sees those entries.
+ * Score starts at 100 and deducts {@link SEVERITY_PENALTY} once per failing rule,
+ * clamped to `[0, 100]`. A rule that hits 200 prices deducts the same as one that
+ * hits a single price: the score measures how many distinct problems an account
+ * has, so one widespread pattern can't floor it at 0 while hiding everything else.
+ * Findings are keyed by `ruleId` + `severity`; a finding without a `ruleId`
+ * counts on its own. Zero findings ⇒ `100 / 'A' / null`. Suppressed/skipped
+ * exclusion is the caller's contract — this never sees those entries.
  *
  * @param activeFindings post-suppression active findings (skipped rules excluded)
  */
-export function scoreFindings(activeFindings: readonly Pick<Finding, 'severity'>[]): ScoreResult {
+export function scoreFindings(
+  activeFindings: readonly (Pick<Finding, 'severity'> & { ruleId?: string })[],
+): ScoreResult {
   let deductions = 0
   let worstRank = Number.POSITIVE_INFINITY
   let worstSeverity: Severity | null = null
-
+  const counted = new Set<string>()
   for (const finding of activeFindings) {
-    deductions += SEVERITY_PENALTY[finding.severity]
     const rank = SEVERITY_RANK[finding.severity]
     if (rank < worstRank) {
       worstRank = rank
       worstSeverity = finding.severity
     }
+    if (finding.ruleId !== undefined) {
+      const key = `${finding.ruleId}\u0000${finding.severity}`
+      if (counted.has(key)) continue
+      counted.add(key)
+    }
+    deductions += SEVERITY_PENALTY[finding.severity]
   }
-
   const score = Math.max(0, Math.min(100, 100 - deductions))
   return { score, grade: gradeForScore(score), worstSeverity }
 }

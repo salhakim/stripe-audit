@@ -18,6 +18,7 @@ import { STRIPE_API_VERSION } from '../stripe-client'
 import { scoreFindings, type Grade } from '../score'
 import type { Finding, RuleScope, Severity, StripeAccountSnapshot } from '../types'
 import type { RuleFilter, RunResult, SkippedRule } from '../engine'
+import { REPORT_SCHEMA_VERSION } from './result-schema'
 
 /** The severity tally + run/score rollup every reporter header renders. */
 export interface AuditSummary {
@@ -64,9 +65,14 @@ export interface BaselineDelta {
 
 /** The canonical, machine-readable audit result the JSON reporter emits verbatim. */
 export interface AuditResult {
+  /**
+   * Report contract version ({@link REPORT_SCHEMA_VERSION}). Bumps only on a
+   * breaking change to this shape; see `src/report/result-schema.ts`.
+   */
+  schemaVersion: typeof REPORT_SCHEMA_VERSION
   /** Package version that produced the audit. */
   version: string
-  /** Pinned Stripe API version (`STRIPE_API_VERSION`, e.g. `2026-06-24.dahlia`). */
+  /** Pinned Stripe API version (`STRIPE_API_VERSION`, e.g. `2026-12-16.endive`). */
   stripeApiVersion: string
   /** Key mode the snapshot was read under. */
   accountMode: 'test' | 'live'
@@ -86,6 +92,13 @@ export interface AuditResult {
    * the data that WAS read, so a non-empty list qualifies the grade.
    */
   truncated: RuleScope[]
+  /**
+   * Regions the key was refused, whose rules were skipped. Present ONLY when there is
+   * at least one (the `filter?` / `baseline?` optional-block contract). Reporters
+   * surface it as a PARTIAL audit: with rules skipped, the score can only look better
+   * than the account is, so it must never read as a full-audit grade.
+   */
+  denied?: RuleScope[]
   /**
    * The rule filter the run executed under (`--severity` / `--category`), lists
    * normalized (sorted + deduped) by the CLI. Present ONLY when a filter was
@@ -167,6 +180,7 @@ export function buildAuditResult(
   }
 
   const result: AuditResult = {
+    schemaVersion: REPORT_SCHEMA_VERSION,
     version: VERSION,
     stripeApiVersion: STRIPE_API_VERSION,
     accountMode: snapshot.accountMode,
@@ -180,9 +194,26 @@ export function buildAuditResult(
   }
   // Omit the filter/baseline keys entirely when absent (the "optional block"
   // contract) — an unfiltered result stays byte-identical to pre-filter builds.
+  const denied = snapshot.scopeProbe.filter((g) => !g.granted).map((g) => g.scope)
+  if (denied.length > 0) result.denied = denied
   if (opts.filter) result.filter = opts.filter
   if (opts.baseline) result.baseline = opts.baseline
   return result
+}
+
+/** The suffix every rendered grade carries when it does not cover the whole account. */
+export function scoreQualifier(result: AuditResult): string {
+  const parts = [result.filter ? 'filtered' : '', result.denied ? 'partial' : ''].filter(Boolean)
+  return parts.length > 0 ? ` (${parts.join(', ')})` : ''
+}
+
+/** Plain-text explanation of a partial audit. Region names are `RuleScope` tokens, not account input. */
+export function describeDenied(result: AuditResult, format: (region: string) => string = (r) => r): string {
+  const count = result.skipped.filter((s) => s.reason !== 'requires-deep').length
+  return (
+    `the key could not read: ${(result.denied ?? []).map(format).join(', ')}. ` +
+    `${count} rule${count === 1 ? ' was' : 's were'} skipped, and the score covers only what was read.`
+  )
 }
 
 /**

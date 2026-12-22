@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
 import {
   buildRestrictedKeyLink,
   buildDeepRestrictedKeyLink,
   RESTRICTED_KEY_READ_SCOPES,
   DEEP_SCOPE_PARAMS,
+  PERMISSION_IDS,
   DASHBOARD_APIKEYS_URL,
 } from '../../src/deep-link'
 
@@ -62,16 +62,15 @@ describe('buildDeepRestrictedKeyLink', () => {
     expect(url).not.toContain('?')
   })
 
-  it('grants base-6 PLUS the four gate-approved deep scope names, in order', () => {
+  it('grants base-6 PLUS the deep permission names, each listed once, in order', () => {
     const { scopes } = buildDeepRestrictedKeyLink()
     expect(scopes).toEqual([
       ...RESTRICTED_KEY_READ_SCOPES,
       'Subscriptions',
       'Billing Meters',
-      'Event Destinations',
       'Coupons',
     ])
-    expect(scopes).toHaveLength(10)
+    expect(scopes).toHaveLength(9)
   })
 
   it('never requests a Radar permission (verify-gate DROPPED → least privilege, S4)', () => {
@@ -96,9 +95,11 @@ describe('buildDeepRestrictedKeyLink', () => {
     expect(blob).not.toMatch(/sk_(test|live)_/)
   })
 
-  it('the builder source carries the PROVISIONAL caveat on the scope names', () => {
-    const src = readFileSync(new URL('../../src/deep-link.ts', import.meta.url), 'utf8')
-    expect(src).toMatch(/PROVISIONAL/i)
-    expect(src).toMatch(/one-line/)
+  it('every requested scope except Account maps to a documented read permission id', () => {
+    // https://docs.stripe.com/keys/permissions-reference lists no id for GET /v1/account.
+    for (const scope of buildDeepRestrictedKeyLink().scopes) {
+      if (scope === 'Account') expect(PERMISSION_IDS[scope]).toBeUndefined()
+      else expect(PERMISSION_IDS[scope], scope).toMatch(/^[a-z_]+_read$/)
+    }
   })
 })

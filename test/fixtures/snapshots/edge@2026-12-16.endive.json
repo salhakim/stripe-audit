@@ -1,0 +1,106 @@
+{
+  "apiVersion": "2026-12-16.endive",
+  "auditScope": "base",
+  "accountMode": "test",
+  "livemode": true,
+  "account": {
+    "id": "acct_clean",
+    "defaultAccountTaxIds": [
+      "txi_1"
+    ],
+    "statementDescriptor": "ACME INC",
+    "branding": {
+      "icon": "file_icon",
+      "logo": "file_logo"
+    },
+    "defaultAccountTaxIdsSet": true,
+    "chargesEnabled": true,
+    "requirements": null
+  },
+  "webhookEndpoints": [
+    {
+      "id": "we_missing_critical",
+      "url": "https://prod.example.com/hook",
+      "status": "enabled",
+      "enabledEvents": [
+        "charge.succeeded"
+      ],
+      "apiVersion": null,
+      "description": null
+    }
+  ],
+  "prices": [
+    {
+      "id": "price_clean",
+      "active": true,
+      "taxBehavior": "exclusive",
+      "currency": "usd",
+      "unitAmount": 1500,
+      "type": "recurring",
+      "recurring": {
+        "interval": "month",
+        "intervalCount": 1
+      },
+      "nickname": "Pro monthly",
+      "lookupKey": "pro_monthly",
+      "customUnitAmount": null,
+      "currencyOptions": [],
+      "product": {
+        "id": "prod_clean",
+        "name": "Pro",
+        "active": true,
+        "defaultPrice": "price_clean"
+      }
+    }
+  ],
+  "portalConfigurations": [],
+  "taxSettings": null,
+  "subscriptionSummary": null,
+  "meters": null,
+  "thinEventDestinations": [],
+  "radarSettings": null,
+  "coupons": null,
+  "scopeProbe": [
+    {
+      "scope": "account",
+      "granted": true
+    },
+    {
+      "scope": "webhook_endpoints",
+      "granted": true
+    },
+    {
+      "scope": "prices",
+      "granted": true
+    },
+    {
+      "scope": "billing_portal",
+      "granted": true
+    },
+    {
+      "scope": "tax",
+      "granted": false
+    },
+    {
+      "scope": "event_destinations",
+      "granted": true
+    }
+  ],
+  "truncated": [],
+  "_meta": {
+    "description": "Edge fixture exercising mutually-exclusive rules — a test key used against livemode, an account with no portal config, a REFUSED tax region (null settings must yield skipped tax rules, never a tax finding), and missing billing-critical events on an account that sells subscriptions (one active recurring price, so the subscription-only rules apply) — so the absence-side rules fire without their presence-side siblings.",
+    "capturedAt": "2026-06-24T00:00:00Z",
+    "capturedApiVersion": "2026-12-16.endive",
+    "expectedRules": [
+      "NO_CUSTOMER_PORTAL",
+      "RESTRICTED_KEY_PERMISSION_PROBE",
+      "TEST_KEY_DETECTED_LIVE",
+      "WEBHOOK_SELECTION_REQUIRED_MISSED"
+    ],
+    "expectedSeverities": [
+      "critical",
+      "high",
+      "info"
+    ]
+  }
+}

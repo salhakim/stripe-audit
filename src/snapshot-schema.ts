@@ -33,6 +33,7 @@ const ruleScopeSchema = z.enum([
 const scopeGrantSchema = z.object({
   scope: ruleScopeSchema,
   granted: z.boolean(),
+  unavailable: z.boolean().optional(),
 })
 
 const accountBrandingSchema = z.object({
@@ -95,11 +96,22 @@ const snapshotPortalConfigurationSchema = z.object({
   subscriptionUpdate: z.boolean(),
   loginPage: z.boolean(),
   subscriptionUpdateProration: z.string().nullable(),
+  subscriptionUpdateAllowedUpdates: z.array(z.string()),
+  defaultReturnUrl: z.string().nullable(),
 })
 
 const snapshotTaxSettingsSchema = z.object({
   status: z.enum(['active', 'pending']),
   defaultTaxBehavior: z.string().nullable(),
+  provider: z.string(),
+  headOffice: z
+    .object({
+      country: z.string().nullable(),
+      state: z.string().nullable(),
+      postalCode: z.string().nullable(),
+    })
+    .nullable(),
+  hasActiveRegistration: z.boolean().nullable(),
 })
 
 // ── deep-region seams: each `.nullable()` so a base-mode snapshot (all five null)
@@ -116,6 +128,12 @@ const subscriptionSummarySchema = z.object({
   // REQUIRED for the same reason as byTrialEndBehavior: an omitted aggregate
   // must fail validation, not silently disable SUBSCRIPTION_COLLECTION_PAUSED.
   pausedCollectionCount: z.number(),
+  // REQUIRED, same reason: these drive the paused / finalization-failure rules.
+  pausedIndefinitelyCount: z.number(),
+  byPauseReason: z.record(z.string(), z.number()),
+  finalizationFailedCount: z.number(),
+  unpausableCount: z.number(),
+  byUnpausableReason: z.record(z.string(), z.number()),
 })
 
 const snapshotMeterSchema = z.object({
@@ -130,6 +148,7 @@ const thinEventDestinationSchema = z.object({
   name: z.string(),
   status: z.string(),
   enabledEvents: z.array(z.string()),
+  eventsFrom: z.array(z.string()).nullable(),
 })
 
 const radarSettingsSchema = z.object({
@@ -145,6 +164,7 @@ const snapshotCouponSchema = z.object({
   duration: z.string(),
   valid: z.boolean(),
   appliesToProducts: z.array(z.string()).nullable(),
+  amountOffByCurrency: z.record(z.string(), z.number()),
 })
 
 /** The single validation chokepoint for a snapshot — mirrors StripeAccountSnapshot. */

@@ -1,7 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import { isDeepRule } from '../../src/engine'
 import { STRIPE_API_VERSION } from '../../src/stripe-client'
-import type { RuleScope, SnapshotWebhookEndpoint, StripeAccountSnapshot } from '../../src/types'
+import type {
+  RuleScope,
+  SnapshotPrice,
+  SnapshotWebhookEndpoint,
+  StripeAccountSnapshot,
+} from '../../src/types'
 import {
   webhookRules,
   WEBHOOK_SELECT_ALL,
@@ -38,6 +43,21 @@ function ep(over: Partial<SnapshotWebhookEndpoint> = {}): SnapshotWebhookEndpoin
   }
 }
 
+const RECURRING_PRICE: SnapshotPrice = {
+  id: 'price_1',
+  active: true,
+  taxBehavior: 'exclusive',
+  currency: 'usd',
+  unitAmount: 1000,
+  type: 'recurring',
+  recurring: { interval: 'month', intervalCount: 1 },
+  nickname: null,
+  lookupKey: 'pro',
+  customUnitAmount: null,
+  currencyOptions: [],
+  product: { id: 'prod_1', name: 'Pro', active: true, defaultPrice: 'price_1' },
+}
+
 function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountSnapshot {
   return {
     auditScope: 'base',
@@ -53,9 +73,11 @@ function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountS
       requirements: null,
     },
     webhookEndpoints: [],
-    prices: [],
+    // One active recurring price: the account sells subscriptions, so the
+    // billing-critical-event rule applies.
+    prices: [RECURRING_PRICE],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null },
+    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
@@ -84,9 +106,10 @@ describe('webhookRules — requires contract', () => {
     }
   })
 
-  it('rules reading accountMode also require the account region', () => {
+  it('rules reading accountMode do not require the account region (it comes from the key prefix)', () => {
+    // Requiring it would skip a live-endpoint check just because the key cannot read Account.
     for (const rule of [WEBHOOK_INSECURE_URL, WEBHOOK_TEST_ENDPOINT_IN_LIVE]) {
-      expect(rule.requires).toContain('account')
+      expect(rule.requires).toEqual(['webhook_endpoints'])
     }
     // rev 2: API_VERSION_MISMATCH compares to the SDK pin (a constant), not the
     // account default — so it requires only webhook_endpoints.
@@ -95,13 +118,16 @@ describe('webhookRules — requires contract', () => {
 })
 
 describe('WEBHOOK_SELECT_ALL', () => {
-  it('fires on an enabled endpoint subscribing to * and carries an estimatedImpact', () => {
+  it('fires a medium finding on an enabled endpoint subscribing to *, with no lost-revenue claim', () => {
     const snap = makeSnapshot({ webhookEndpoints: [ep({ enabledEvents: ['*'] })] })
     const findings = WEBHOOK_SELECT_ALL.check(snap)
     expect(findings).toHaveLength(1)
     expect(findings[0].ruleId).toBe('WEBHOOK_SELECT_ALL')
-    expect(findings[0].severity).toBe('critical')
-    expect(findings[0].estimatedImpact).toBeTruthy()
+    expect(findings[0].severity).toBe('medium')
+    // Stripe's objection is server load, not dropped events.
+    expect(findings[0].estimatedImpact).toBeUndefined()
+    expect(findings[0].description).not.toMatch(/mask|silently dropped/i)
+    expect(findings[0].description).toContain('load')
   })
 
   it('returns [] on a clean snapshot, and ignores a disabled * endpoint', () => {
@@ -121,6 +147,14 @@ describe('WEBHOOK_ENDPOINT_DISABLED', () => {
     expect(findings[0].severity).toBe('high')
   })
 
+  it("is clean on the old half of Stripe's version-upgrade pair (same path, new query)", () => {
+    const old = ep({ id: 'we_old', url: 'https://a.com/hook', status: 'disabled' })
+    const next = ep({ id: 'we_new', url: 'https://a.com/hook?version=endive' })
+    expect(WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, next] }))).toEqual([])
+    const elsewhere = ep({ id: 'we_new', url: 'https://a.com/other' })
+    expect(WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, elsewhere] }))).toHaveLength(1)
+  })
+
   it('returns [] when the endpoint is enabled', () => {
     expect(WEBHOOK_ENDPOINT_DISABLED.check(cleanSnapshot())).toEqual([])
   })
@@ -137,7 +171,7 @@ describe('WEBHOOK_TOO_MANY_ENDPOINTS', () => {
     expect(WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD))).toEqual([])
     const over = WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD + 1))
     expect(over).toHaveLength(1)
-    expect(over[0].severity).toBe('medium')
+    expect(over[0].severity).toBe('low')
   })
 
   it('respects an explicit options.threshold: fires at count > threshold, clean at <= threshold', () => {
@@ -214,6 +248,16 @@ describe('WEBHOOK_INSECURE_URL', () => {
 })
 
 describe('WEBHOOK_SELECTION_REQUIRED_MISSED', () => {
+  it('returns [] on an account with no active recurring price (no subscriptions to miss events for)', () => {
+    const partialOnly = { webhookEndpoints: [ep({ enabledEvents: ['charge.succeeded'] })] }
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [] }))).toEqual([])
+    const oneTime = { ...RECURRING_PRICE, type: 'one_time' as const, recurring: null }
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [oneTime] }))).toEqual([])
+    const archived = { ...RECURRING_PRICE, active: false }
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [archived] }))).toEqual([])
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.requires).toEqual(['webhook_endpoints', 'prices'])
+  })
+
   it('fires when no enabled endpoint covers a billing-critical event', () => {
     const snap = makeSnapshot({ webhookEndpoints: [ep({ enabledEvents: ['charge.succeeded'] })] })
     const findings = WEBHOOK_SELECTION_REQUIRED_MISSED.check(snap)
@@ -231,6 +275,49 @@ describe('WEBHOOK_SELECTION_REQUIRED_MISSED', () => {
     expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ webhookEndpoints: [] }))).toEqual([])
     const allDisabled = makeSnapshot({ webhookEndpoints: [ep({ status: 'disabled', enabledEvents: ['charge.x'] })] })
     expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(allDisabled)).toEqual([])
+  })
+})
+
+describe('WEBHOOK_SELECTION_REQUIRED_MISSED — events delivered via v2 destinations', () => {
+  const partial = ep({ enabledEvents: ['charge.succeeded'] })
+  const dest = (enabledEvents: string[], status = 'enabled', eventsFrom: string[] | null = null) => [
+    { id: 'ed_1', name: 'bus', status, enabledEvents, eventsFrom },
+  ]
+
+  it('counts snapshot names, thin v1.* names and * on an enabled destination', () => {
+    for (const events of [
+      [...BILLING_CRITICAL_EVENTS],
+      BILLING_CRITICAL_EVENTS.map((e) => `v1.${e}`),
+      ['*'],
+    ]) {
+      const snap = makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(events) })
+      expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(snap)).toEqual([])
+    }
+  })
+  it('counts a destination only when it receives this account\'s own events (@self or absent)', () => {
+    const covered = (eventsFrom: string[] | null) =>
+      WEBHOOK_SELECTION_REQUIRED_MISSED.check(
+        makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(['*'], 'enabled', eventsFrom) }),
+      ).length === 0
+    expect(covered(null)).toBe(true)
+    expect(covered(['@self'])).toBe(true)
+    expect(covered(['@self', '@accounts'])).toBe(true)
+    // Connected-account-only destinations never see this account's invoices.
+    expect(covered(['@accounts'])).toBe(false)
+    expect(covered(['@organization_members'])).toBe(false)
+  })
+  it('ignores a disabled destination', () => {
+    const snap = makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(['*'], 'disabled') })
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(snap)).toHaveLength(1)
+  })
+  it('says destinations could not be read when they were not, and only then (never points at --deep)', () => {
+    const [unread] = WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ webhookEndpoints: [partial] }))
+    expect(unread.description).toContain('could not read v2 event destinations')
+    expect(unread.description).not.toContain('--deep')
+    const [read] = WEBHOOK_SELECTION_REQUIRED_MISSED.check(
+      makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: [] }),
+    )
+    expect(read.description).not.toContain('could not read')
   })
 })
 
@@ -252,7 +339,7 @@ describe('WEBHOOK_TEST_ENDPOINT_IN_LIVE', () => {
 })
 
 describe('WEBHOOK_API_VERSION_MISMATCH', () => {
-  // rev 2: baseline is the SDK pin STRIPE_API_VERSION (2026-06-24.dahlia), not a
+  // rev 2: baseline is the SDK pin STRIPE_API_VERSION (2026-12-16.endive), not a
   // probed account default. Each fixture varies only the endpoint's api_version.
   const withEndpoint = (apiVersion: string | null) =>
     makeSnapshot({ webhookEndpoints: [ep({ apiVersion })] })
@@ -269,9 +356,29 @@ describe('WEBHOOK_API_VERSION_MISMATCH', () => {
   })
 
   it('orders by date+codename (delegates to the version helper): an older major fires', () => {
-    // acacia is an older MAJOR than the dahlia pin — the rule must defer ordering to
+    // acacia is an older MAJOR than the pinned one — the rule must defer ordering to
     // the date+codename helper, not a semver/string compare of the raw version.
     expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2025-01-01.acacia'))).toHaveLength(1)
+  })
+
+  it('does NOT fire within the current major, or one major behind', () => {
+    // Monthly releases inside a major are non-breaking; one major behind is a normal cycle.
+    for (const v of ['2026-09-30.endive', '2026-11-18.endive', '2026-03-25.dahlia', '2026-08-26.dahlia']) {
+      expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint(v)), v).toEqual([])
+    }
+    expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2026-02-25.clover'))).toHaveLength(1)
+  })
+
+  it('options.threshold tunes how many majors behind is tolerated; a bad value is ignored', () => {
+    const dahlia = withEndpoint('2026-08-26.dahlia')
+    expect(WEBHOOK_API_VERSION_MISMATCH.check(dahlia, { threshold: 0 })).toHaveLength(1)
+    expect(WEBHOOK_API_VERSION_MISMATCH.check(dahlia, { threshold: -1 })).toEqual([])
+    expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2024-09-30.acacia'), { threshold: 4 })).toEqual([])
+  })
+
+  it('does not tell users to edit the version in place (Stripe does not allow it)', () => {
+    const [finding] = WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2024-09-30.acacia'))
+    expect(finding.remediation).toContain('cannot be changed')
   })
 
   it('does NOT fire when the endpoint is pinned to the current SDK version', () => {

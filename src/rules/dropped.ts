@@ -3,8 +3,7 @@
  *
  * Every rule the project consciously decided NOT to build, with the reason, the
  * lever that would change the verdict, and a pointer to the evidence. A rule lands
- * here when its readability verify-gate (`docs/verify-gates/<NAME>.md`) or a
- * re-grounding pass proved the rule cannot be built — or is not worth building —
+ * here when a readability check against the API reference proved the rule cannot be built — or is not worth building —
  * against a restricted read-only key. `--list-rules` renders this registry so
  * "why is rule X missing?" always has a citable answer.
  *
@@ -12,12 +11,11 @@
  *
  * EVIDENCE DISCIPLINE (v0.3). Every `reason` in this file is a claim the CLI
  * prints to users, so it carries the same evidence burden as a finding. Each
- * entry's `evidence` therefore points at a specific cached documentation file or
- * verdict, never a generic "see the audit" string. This rule was learned the hard
+ * entry's `evidence` therefore points at the specific public Stripe documentation
+ * page for the field, never a generic "see the audit" string. This rule was learned the hard
  * way: TRIAL_WITHOUT_PAYMENT_COLLECTION sat here for a month asserting its setting
  * could not be read, when the field is a plain enum on an object the
- * audit already fetched. It now ships as an active rule
- * (`docs/verify-gates/TRIAL_END_BEHAVIOR.md`). Before adding an entry, read the
+ * audit already fetched. It now ships as an active rule. Before adding an entry, read the
  * schema page for the exact field — not a summary of a neighbouring capability.
  */
 
@@ -45,13 +43,14 @@ export interface DroppedRule {
   reason: string
   /** Where the drop was decided (verify-gate decision id or re-grounding pass). */
   decidedIn: string
-  /** Evidence pointer: a cached stack-doc path or a verify-gate verdict file. */
+  /**
+   * Evidence pointer users can open: the public Stripe documentation page that
+   * shows the field (or its absence), or a shipped doc in this package.
+   */
   evidence: string
   /** What would have to become true for this to be worth revisiting. */
   revisitCondition?: string
 }
-
-const DOCS_ROOT = 'learnings/stack-documentation/stripe'
 
 /** Every consciously-dropped rule, in drop-decision order. */
 export const DROPPED_RULES: DroppedRule[] = [
@@ -61,7 +60,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     category: 'api-gap',
     reason: 'Radar SetupIntent screening is a Dashboard toggle with no API object to read',
     decidedIn: 'v0.2 verify-gate',
-    evidence: 'docs/verify-gates/RADAR_SETUP_INTENTS.md',
+    evidence: 'https://support.stripe.com/questions/radar-for-setup-intents',
     revisitCondition: 'Stripe exposes a Radar settings resource on the API',
   },
 
@@ -72,7 +71,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'The endpoint object carries `secret`, but it is populated only at creation — later reads omit it, so presence cannot be checked',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/webhook_endpoint_object.md`,
+    evidence: 'https://docs.stripe.com/api/webhook_endpoints/object',
     revisitCondition: 'Stripe adds a has_secret / secret_set style presence flag',
   },
   {
@@ -81,7 +80,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'No delivery metrics exist on any readable object; the v2 destination reports only status_details.disabled.reason, whose enum has no delivery-failure value',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/v2_event_destinations_object.md`,
+    evidence: 'https://docs.stripe.com/api/v2/core/event_destinations/object',
     revisitCondition: 'a delivery-attempt or failure-rate field appears on the destination object',
   },
   {
@@ -90,7 +89,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'Retry and idempotency evidence lives in request logs, which no restricted key can read',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/v2_event_destinations_object.md`,
+    evidence: 'https://docs.stripe.com/api/v2/core/event_destinations/object',
     revisitCondition: 'Stripe exposes delivery-attempt history through the API',
   },
 
@@ -101,7 +100,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'The retry schedule is configured only in the Dashboard (Billing > Revenue recovery > Retries); no object exposes it',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/smart-retries.md`,
+    evidence: 'https://docs.stripe.com/billing/revenue-recovery/smart-retries',
     revisitCondition: 'retry policy becomes readable on the account or a billing-settings object',
   },
   {
@@ -110,7 +109,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'There is no account-level subscription default to audit — the behavior is chosen per subscription at creation',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/subscriptions_object.md`,
+    evidence: 'https://docs.stripe.com/api/subscriptions/object',
   },
   {
     id: 'NO_RECEIPT_EMAIL',
@@ -118,7 +117,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'account.settings.invoices exposes only default_account_tax_ids and hosted_payment_method_save — no receipt-email configuration',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/accounts_object.md`,
+    evidence: 'https://docs.stripe.com/api/accounts/object',
   },
   {
     id: 'INVOICE_FOOTER_EMPTY',
@@ -126,7 +125,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'account.settings.invoices has no footer field; the fields the original spec named do not exist on the object',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/accounts_object.md`,
+    evidence: 'https://docs.stripe.com/api/accounts/object',
   },
 
   // ── API-version drops (the SDK always pins, so the account default is unobservable) ──
@@ -136,14 +135,14 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       "Starting in v12 stripe-node always sends a Stripe-Version header, so the account's own default version is never observable through this client",
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/stripe-node-sdk.md`,
+    evidence: 'https://docs.stripe.com/api/versioning',
   },
   {
     id: 'API_VERSION_NOT_PINNED',
     category: 'api-gap',
     reason: 'Whether other integrations pin a version is visible only in request logs',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/stripe-node-sdk.md`,
+    evidence: 'https://docs.stripe.com/api/versioning',
   },
   {
     id: 'STRIPE_VERSION_ECHO',
@@ -151,7 +150,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'lastResponse.apiVersion only echoes the version this audit itself pinned, so a check on it can never fail',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/stripe-node-sdk.md`,
+    evidence: 'https://docs.stripe.com/api/versioning',
   },
 
   // ── readable, but the rule would not earn its place ──
@@ -161,7 +160,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'Coupon scoping is product-level via applies_to.products (there is no price-level linkage), and FOREVER_COUPON_STILL_VALID already reports that blast radius on every forever coupon',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/coupons_object.md`,
+    evidence: 'https://docs.stripe.com/api/coupons/object',
     revisitCondition: 'Stripe adds price-level coupon scoping',
   },
   {
@@ -170,7 +169,24 @@ export const DROPPED_RULES: DroppedRule[] = [
     reason:
       'account.default_currency is a non-nullable string, so it is always present — the condition the rule would flag cannot occur',
     decidedIn: 'v0.3 re-grounding',
-    evidence: `${DOCS_ROOT}/api/accounts_object.md`,
+    evidence: 'https://docs.stripe.com/api/accounts/object',
+  },
+
+  {
+    id: 'EVENT_DESTINATIONS_NOT_AUDITED',
+    category: 'low-value',
+    reason:
+      'Retired: it only noted that base mode skipped v2 event destinations. The default audit now reads them with the same webhook_read permission',
+    decidedIn: 'v0.4 review',
+    evidence: 'https://docs.stripe.com/api/v2/core/event-destinations/list',
+  },
+  {
+    id: 'TAX_NOT_ENABLED',
+    category: 'low-value',
+    reason:
+      'Stripe returns tax settings for every account, so "absent" never occurs — an account that never set up tax reads status pending, which TAX_SETTINGS_PENDING reports',
+    decidedIn: 'v0.4 re-grounding',
+    evidence: 'https://docs.stripe.com/api/tax/settings/object',
   },
 
   // ── readable, but outside the regions this audit fetches ──
@@ -178,7 +194,7 @@ export const DROPPED_RULES: DroppedRule[] = [
     id: 'INVOICE_WINDOW_NOT_USED',
     category: 'scope-gated',
     reason:
-      'Invoice-level settings are readable, but the audit fetches no invoices region (base: account, webhooks, prices, portal, tax; deep: subscriptions, meters, event destinations, coupons)',
+      'Invoice-level settings are readable, but the audit fetches no invoices region (base: account, webhooks, event destinations, prices, portal, tax; deep: subscriptions, meters, coupons)',
     decidedIn: 'v0.3 re-grounding',
     evidence: 'docs/scopes-reference.md',
     revisitCondition: 'an invoices region is added to the fetcher',

@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Proposing a new **lint rule**? Skim [docs/rules.md](../../docs/rules.md) and
-        [COVERAGE.md](../../COVERAGE.md) first so we can place it in the catalogue.
+        Proposing a new **lint rule**? Skim [docs/rules.md](../../docs/rules.md) first,
+        including the rules deliberately not built, so we can place it in the catalogue.
   - type: textarea
     id: problem
     attributes:

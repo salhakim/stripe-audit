@@ -7,8 +7,120 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-22
+
+Stripe API **Endive**, seven new rules, and an accuracy pass over the existing ones.
+**48 rules** (36 `base` + 12 `deep`). Still read-only — it **never writes to Stripe**
+— and no new key permissions.
+
+**Upgrading:** false findings disappear, so scores usually rise. `--fail-on high` can
+newly fail a run through `TAX_NO_ACTIVE_REGISTRATIONS`, or a `--deep` run through
+`SUBSCRIPTION_INVOICE_FINALIZATION_FAILED`. If you
+gate on a baseline, regenerate it. A key that can read nothing now exits `3`.
+
+### Added
+
+- **`stripe-audit mcp` — an MCP server for AI agents.** Claude Code, Cursor and
+  other MCP clients can call four read-only tools: `audit` (the account behind
+  the server's `STRIPE_SECRET_KEY`), `audit_demo`, `list_rules` and
+  `explain_rule`. Reports come back as structured data matching
+  `schemas/report.schema.json`. The key is read from the server's environment,
+  never passed as a tool argument, and never echoed. Example:
+  `claude mcp add stripe-audit -e STRIPE_SECRET_KEY=rk_live_… -- npx -y stripe-audit mcp`.
+  See `docs/agents.md`.
+- **`--explain <RULE>`** prints what a rule checks, why it matters, how to fix it,
+  the read permission it needs and its Stripe docs link. No key needed;
+  `--output json` returns an object. Works for rules deliberately not built too.
+  The MCP `explain_rule` tool returns the same.
+- **`llms.txt` and `llms-full.txt`** ship in the package and the repo: an index of
+  the docs for AI agents, and every rule's text in one file.
+- **A published contract for `--output json`.** `schemas/report.schema.json`
+  (JSON Schema, draft-07) describes the report, and every report now carries
+  `schemaVersion: 1`. The version changes only on a breaking change; new optional
+  fields, rule ids and regions are additive. The library exports the same
+  contract as `AuditResultSchema` (zod) and `reportJsonSchema()`.
+- **`TAX_NO_ACTIVE_REGISTRATIONS`** (`high`, `configuration`, `base`) — Stripe Tax is
+  active but no tax registration is. Without a registration in the customer's
+  location, Stripe's calculation returns zero tax. Reads
+  `GET /v1/tax/registrations?status=active` with the `tax_settings_read` permission
+  the audit already asks for, and keeps only a yes/no.
+- **`TAX_HEAD_OFFICE_INCOMPLETE`** (`medium`, `configuration`, `base`) — a US head
+  office with only a country, or a country and state. Stripe can't calculate US tax
+  from that, even when the settings report `active`.
+- **`PORTAL_NO_RETURN_URL`** (`low`, `billing`, `base`) — the default customer portal
+  has no default return URL, so it shows no link back to your site.
+- **`PAUSE_ON_FAILURE_WILL_CANCEL`** (`medium`, `billing`, `deep`) — inferred, and
+  labelled so. Subscriptions paused after a failed payment show the account pauses
+  on payment failure; subscriptions Stripe can't pause (classic billing mode,
+  `send_invoice`, an attached schedule or billing schedule) are canceled instead
+  after the final failure. Counts only.
+- **`COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS`** (`low`, `pricing`, `deep`) — a valid
+  coupon restricted to products that are all inactive gives no discount.
+- **`SUBSCRIPTION_INVOICE_FINALIZATION_FAILED`** (`high`, `billing`, `deep`) — flags
+  subscriptions whose latest invoice failed to finalize. It stays a draft that cannot
+  be paid while the subscription stays `active`. Reads the `collection_details` field
+  Stripe added in the pinned version.
+- **`SUBSCRIPTIONS_PAUSED`** (`low`, `billing`, `deep`) — reports subscriptions in the
+  `paused` status, broken down by reason. Stripe can now pause automatically after a
+  failed payment, and a paused subscription generates no invoices to retry.
+- **`ruleOptions` in the config file.** Findings already told you to set
+  `options.threshold`, but nothing passed options to a rule. Now it works for the four
+  rules with a threshold, and for plugin rules.
+- **Stripe's own permission ids** (`webhook_read`, `plan_read`, …) in the onboarding
+  panel, error messages, README and scopes reference.
+- **`denied` in JSON output** — the regions the key was refused. Present only when
+  there is at least one.
+
 ### Changed
 
+- **A `--category` filter that matches no rules now exits `2`.**
+  `--category payments` (no rule is in that category yet) used to audit nothing
+  and grade 100/A. A `--severity` filter no rule has still runs, with a note on
+  stderr: no built-in rule is `critical` any more, and `--severity critical` in a
+  CI gate should keep meaning "no critical findings".
+- **`--list-rules --output json` carries each rule's text.** Every active entry
+  now also has `name`, `requires`, `permissions`, `what`, `why`, `fix` and
+  `docsUrl`. The existing fields are unchanged.
+- **Shorter README, reorganized docs.** The README is a 150-line front door.
+  New `docs/ci.md` (the Action's inputs and outputs, CI recipes) and
+  `docs/configuration.md` (config file, suppressions, thresholds, API settings)
+  take the detail it carried. `COVERAGE.md` is merged into `docs/rules.md`, and
+  maintainer-only docs (release runbook, maintenance manual, readability
+  verdicts) no longer ship in the package.
+- **`docs/rules.md` is generated from the rule catalog**, so its fix text always
+  matches what a finding prints. 31 of 48 entries had drifted.
+- **`--quiet` and `--only-failures` are hidden from `--help`.** They never did
+  anything. They are still accepted, with a deprecation notice on stderr.
+- **Repeated findings are grouped, and the score counts each rule once.** A rule
+  that hits 200 prices is one entry with a count and sample ids in the console,
+  Markdown and HTML reports, and deducts its severity weight once. Before, it
+  deducted 200 times and floored the score at 0. JSON output still lists every
+  finding, so `--ignore RULE_ID:resource` and baselines work as before. Scores
+  usually rise.
+- **Pinned to Stripe API `2026-12-16.endive`** on `stripe@^23.4`.
+- **`WEBHOOK_API_VERSION_MISMATCH` counts major releases, not dates.** It fires when an
+  endpoint is more than one major behind. Monthly releases within a major are
+  non-breaking, so being a few weeks behind is no longer a finding. The fix no longer
+  suggests changing an endpoint's version in place, which Stripe does not allow.
+- **`SUBSCRIPTION_COLLECTION_PAUSED`** says how many pauses have no end date.
+- **Severity changes from a review against Stripe's docs.** No built-in rule is
+  `critical` any more:
+  - `WEBHOOK_SELECT_ALL` `critical` → `medium`. Stripe advises against `*` because of
+    server load, not lost events.
+  - `TEST_KEY_DETECTED_LIVE` `critical` → `high`.
+  - `ALL_PRICES_INACTIVE` `high` → `medium`. It now says the product "cannot be bought
+    by price ID", since prices created inline with `price_data` are always inactive.
+  - `BILLING_MODE_NOT_MIGRATED` `medium` → `low`. Stripe does not require migration.
+  - `DEFAULT_PRICE_MISSING_OR_INACTIVE` `medium` → `low`.
+  - `WEBHOOK_TOO_MANY_ENDPOINTS` `medium` → `low`.
+- **`--deep` no longer asks for an "Event Destinations" permission.** There isn't one;
+  `webhook_read` covers it.
+- **Every audit now reads v2 event destinations**, not just `--deep`, with the same
+  `webhook_read` permission. `WEBHOOK_SELECTION_REQUIRED_MISSED` counts a destination
+  that receives your own events in a base run. If Stripe does not serve the endpoint
+  (HTTP 404), the region is marked unavailable: rules that need it are skipped, never
+  passed, `RESTRICTED_KEY_PERMISSION_PROBE` says so without asking you to grant
+  anything, and the audit carries on.
 - **GitHub Action: sticky PR comment now runs on `actions/github-script` v9**
   (was v7.1.0, which runs on the deprecated Node 20 runtime), still pinned by
   commit SHA. GitHub-hosted runners need no change. **Self-hosted runners must
@@ -16,8 +128,64 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   runtime. The comment script uses only `github.paginate` and
   `github.rest.issues.*`, which v9 leaves unchanged.
 
+### Removed
+
+- **`TAX_NOT_ENABLED`.** Stripe returns tax settings for every account, so this rule
+  could only fire when the key was refused access to them. `TAX_SETTINGS_PENDING`
+  reports the real condition. An ignore entry for the old id is now harmless.
+- **`EVENT_DESTINATIONS_NOT_AUDITED`.** It only said base mode skipped event
+  destinations, and base mode now reads them. An ignore entry for it is now harmless.
+
 ### Fixed
 
+- **A refused permission is no longer reported as a problem with your account.** With a
+  key that could not read Account, the audit reported "Account is not able to create
+  charges" (`high`) and failed CI, although it had read nothing. The same happened for
+  the customer portal, tax, branding and statement-descriptor rules. Those rules are
+  now skipped (`scope-not-granted`), and the grade is marked `(partial)` in every
+  report format.
+- **`PRICE_TAX_BEHAVIOR_UNSPECIFIED`** no longer fires when the account has a default
+  tax behavior, which Stripe applies to those prices.
+- **`TAX_SETTINGS_PENDING`** no longer fires when Avalara, Anrok or Sphere is the
+  account's tax provider.
+- **`WEBHOOK_ENDPOINT_DISABLED`** no longer flags the old endpoint left disabled at the
+  end of Stripe's documented version upgrade.
+- **`WEBHOOK_SELECTION_REQUIRED_MISSED`** counts events delivered through v2 event
+  destinations in a `--deep` run, and says so when a base run could not check them.
+- **Fewer false findings on accounts that don't sell subscriptions.**
+  `NO_CUSTOMER_PORTAL` and `WEBHOOK_SELECTION_REQUIRED_MISSED` now need at least one
+  active recurring price.
+- **An event destination counts as coverage only if it receives your own events.**
+  `WEBHOOK_SELECTION_REQUIRED_MISSED` and `METER_ERROR_NOT_MONITORED` ignore a
+  destination whose `events_from` lists only connected or organization accounts.
+- **Tax-behavior rules fire only when tax is calculated.** `PRICE_TAX_BEHAVIOR_UNSPECIFIED`
+  needs Stripe Tax to be `active` or a third-party tax provider. `DEFAULT_TAX_BEHAVIOR_UNSET`
+  also needs at least one active price without its own tax behavior, and no longer says
+  "Stripe Tax is set up" when it isn't.
+- **`DEFAULT_PRICE_MISSING_OR_INACTIVE`** no longer fires on products with no default
+  price, which is normal for products created through the API. It fires only when the
+  default price is inactive.
+- **`TRIAL_WITHOUT_PAYMENT_COLLECTION`** counts only trials with no payment method on
+  the subscription, and says the customer's own default payment method can't be seen.
+- **`PORTAL_PRORATION_NONE_ON_UPDATE`** no longer fires when the portal lets customers
+  change nothing.
+- **`CROSS_CURRENCY_PRICES`** no longer counts a price's own currency as an extra
+  currency option.
+- **Coupon fixes you can actually apply.** `HIGH_PERCENT_COUPON`, `HIGH_AMOUNT_COUPON` and
+  `FOREVER_COUPON_STILL_VALID` told you to set `redeem_by` or `max_redemptions`, which a
+  coupon can't be updated with. They now say to delete the coupon (existing discounts
+  stay) or deactivate its promotion codes.
+- **`HIGH_AMOUNT_COUPON`** shows zero-decimal currencies correctly (50000 JPY was shown
+  as "500.00 JPY") and checks each `currency_options` amount too.
+- **Coupon product restrictions are read.** `applies_to` is only returned when
+  expanded, so `FOREVER_COUPON_STILL_VALID` reported every coupon as applying to all
+  products.
+- **`BILLING_MODE_NOT_MIGRATED`** points to `POST /v1/subscriptions/:id/migrate` or the
+  Dashboard. A subscription update can't change the billing mode.
+- **Fix text corrected** for `WEBHOOK_INSECURE_URL` (Stripe already requires HTTPS for
+  live endpoints) and `MULTIPLE_ACTIVE_PRICES_PER_PRODUCT` (Stripe has no
+  one-price-per-cadence rule).
+- Documentation links that Stripe has moved.
 - **Release smoke gate fails closed on a run that never audited.** The
   pre-publish smoke in `release.yml` treated any non-zero exit as "the broken
   reference account was flagged", so a missing `STRIPE_AUDIT_RELEASE_KEY`
@@ -28,11 +196,22 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Security
 
+- **`--list-rules --output json` no longer prints internal file paths.** Each
+  dropped rule's `evidence` now links to the public Stripe page that shows why it
+  can't be built. Two rule-verification docs had the same internal links. The
+  export check now refuses any path into the private docs cache.
 - **Hardened the publish job.** `release.yml` no longer restores an npm
   dependency cache (`package-manager-cache: false`) and installs with
   `npm ci --ignore-scripts`, so neither a poisoned cache entry nor a
   third-party install script runs alongside the OIDC provenance token and the
   npm token. This follows `actions/setup-node`'s documented publish posture.
+- **The release job runs in a protected `release` environment.** Its secrets
+  (`STRIPE_AUDIT_RELEASE_KEY`, `NPM_TOKEN`) are environment secrets that only
+  `main` can reach, and only after a maintainer approves the run. Each secret is
+  exported to a single step, and checkout no longer persists credentials. A new
+  test (`test/workflow-secrets-posture.test.ts`) fails CI if a workflow adds a
+  `pull_request_target` / `workflow_run` trigger, widens where a secret is
+  visible, or drops the environment.
 
 ## [0.3.0] — 2026-07-29
 
@@ -259,13 +438,16 @@ Think "eslint for your Stripe billing config." It **never writes to Stripe**.
 
 | stripe-audit | Stripe API version | stripe SDK |
 |---|---|---|
+| Unreleased | `2026-12-16.endive` | `stripe@^23.4` |
+| 0.3.0 | `2026-06-24.dahlia` | `stripe@^22` |
+| 0.2.3 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.2.2 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.2.1 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.2.0 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.1.0 | `2026-06-24.dahlia` | `stripe@^22` |
 
 Every rule is written and validated against the pinned Stripe API
-version **`2026-06-24.dahlia`** — the SDK's `LatestApiVersion` literal, exported
+version **`2026-12-16.endive`** — the SDK's `LatestApiVersion` literal, exported
 from the package as `STRIPE_API_VERSION` and pinned on the Stripe client. When the
 audit logic is validated against a newer Stripe API version, that change is
 recorded here alongside the release that ships it.

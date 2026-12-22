@@ -16,21 +16,28 @@ import { defineRule } from '../define-rule'
 import type { Rule, SnapshotPortalConfiguration, StripeAccountSnapshot } from '../types'
 import { buildFinding } from './_finding'
 import { DOCS } from './_docs'
+import { hasActiveRecurringPrice } from './_shared'
 
 /** The account's default portal configuration, or undefined when none is marked default. */
 function defaultConfig(snapshot: StripeAccountSnapshot): SnapshotPortalConfiguration | undefined {
   return snapshot.portalConfigurations.find((c) => c.isDefault)
 }
 
-/** No default customer portal configured (empty list, or none marked `is_default`). */
+/**
+ * No default customer portal configured (empty list, or none marked `is_default`)
+ * on an account that sells subscriptions. The portal manages subscriptions,
+ * invoices and saved payment methods; an account with only one-time prices has
+ * little for it to do, so the rule needs at least one active recurring price.
+ */
 export const NO_CUSTOMER_PORTAL: Rule = defineRule({
   id: 'NO_CUSTOMER_PORTAL',
   name: 'No default customer portal configured',
   severity: 'high',
   category: 'billing',
-  requires: ['billing_portal'],
+  requires: ['billing_portal', 'prices'],
   check: (snapshot) => {
     if (defaultConfig(snapshot) !== undefined) return []
+    if (!hasActiveRecurringPrice(snapshot)) return []
     return [
       buildFinding(NO_CUSTOMER_PORTAL, {
         title: `No default customer portal configuration`,
@@ -175,7 +182,11 @@ export const PORTAL_LOGIN_PAGE_DISABLED: Rule = defineRule({
     )(snapshot),
 })
 
-/** Subscription updates are enabled but proration is set to 'none' — a revenue leak. */
+/**
+ * Subscription updates are enabled AND allow at least one change, but proration is
+ * 'none' — a revenue leak. With `default_allowed_updates` empty the portal lets
+ * customers change nothing, so the proration setting never applies.
+ */
 export const PORTAL_PRORATION_NONE_ON_UPDATE: Rule = defineRule({
   id: 'PORTAL_PRORATION_NONE_ON_UPDATE',
   name: 'Customer portal: plan changes skip proration',
@@ -186,14 +197,46 @@ export const PORTAL_PRORATION_NONE_ON_UPDATE: Rule = defineRule({
     const config = defaultConfig(snapshot)
     if (config === undefined) return []
     if (!config.subscriptionUpdate || config.subscriptionUpdateProration !== 'none') return []
+    if (config.subscriptionUpdateAllowedUpdates.length === 0) return []
     return [
       buildFinding(PORTAL_PRORATION_NONE_ON_UPDATE, {
         title: 'Portal plan changes apply no proration',
         description:
-          "The default portal allows subscription updates but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.",
+          `The default portal lets customers change their subscription (${config.subscriptionUpdateAllowedUpdates.join(', ')}) but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.`,
         remediation:
           "Set the portal's subscription-update proration behavior to 'create_prorations' (or 'always_invoice') so upgrades are billed correctly.",
         docsUrl: DOCS.customerPortal,
+        affectedResourceId: config.id,
+        affectedResourceType: 'billing_portal_configuration',
+      }),
+    ]
+  },
+})
+
+/**
+ * The default portal has no `default_return_url`. "If you leave it blank, the portal
+ * doesn't display this link" (customer-management/integrate-customer-portal), so a
+ * customer has no way back unless every session passes its own `return_url`, which
+ * the audit cannot see.
+ */
+export const PORTAL_NO_RETURN_URL: Rule = defineRule({
+  id: 'PORTAL_NO_RETURN_URL',
+  name: 'Customer portal: no default return link',
+  severity: 'low',
+  category: 'billing',
+  requires: ['billing_portal'],
+  check: (snapshot) => {
+    const config = defaultConfig(snapshot)
+    if (config === undefined) return []
+    if (config.defaultReturnUrl !== null && config.defaultReturnUrl.trim() !== '') return []
+    return [
+      buildFinding(PORTAL_NO_RETURN_URL, {
+        title: 'Customer portal shows no link back to your site',
+        description:
+          "The default portal configuration has no default return URL, so the portal doesn't show the \"Return to\" link. Customers who finish in the portal have no way back to your site, unless every portal session you create passes its own return_url.",
+        remediation:
+          'Set a default redirect link on the default portal configuration (Settings → Billing → Customer portal), or pass return_url whenever you create a portal session.',
+        docsUrl: DOCS.customerPortalIntegrate,
         affectedResourceId: config.id,
         affectedResourceType: 'billing_portal_configuration',
       }),
@@ -210,4 +253,5 @@ export const portalRules: Rule[] = [
   PORTAL_NO_CUSTOMER_UPDATE,
   PORTAL_LOGIN_PAGE_DISABLED,
   PORTAL_PRORATION_NONE_ON_UPDATE,
+  PORTAL_NO_RETURN_URL,
 ]

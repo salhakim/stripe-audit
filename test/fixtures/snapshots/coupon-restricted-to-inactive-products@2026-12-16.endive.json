@@ -1,0 +1,208 @@
+{
+  "apiVersion": "2026-12-16.endive",
+  "auditScope": "deep",
+  "accountMode": "test",
+  "livemode": false,
+  "account": {
+    "id": "acct_deep",
+    "defaultAccountTaxIds": [
+      "txi_1"
+    ],
+    "statementDescriptor": "ACME INC",
+    "branding": {
+      "icon": "file_icon",
+      "logo": "file_logo"
+    },
+    "defaultAccountTaxIdsSet": true,
+    "chargesEnabled": true,
+    "requirements": null
+  },
+  "webhookEndpoints": [],
+  "prices": [
+    {
+      "id": "price_clean",
+      "active": true,
+      "taxBehavior": "exclusive",
+      "currency": "usd",
+      "unitAmount": 1500,
+      "type": "recurring",
+      "recurring": {
+        "interval": "month",
+        "intervalCount": 1
+      },
+      "nickname": "Pro monthly",
+      "lookupKey": "pro_monthly",
+      "customUnitAmount": null,
+      "currencyOptions": [],
+      "product": {
+        "id": "prod_clean",
+        "name": "Pro",
+        "active": true,
+        "defaultPrice": "price_clean"
+      }
+    },
+    {
+      "id": "price_legacy",
+      "active": false,
+      "taxBehavior": "exclusive",
+      "currency": "usd",
+      "unitAmount": 1500,
+      "type": "recurring",
+      "recurring": {
+        "interval": "month",
+        "intervalCount": 1
+      },
+      "nickname": "Legacy monthly",
+      "lookupKey": "legacy_monthly",
+      "customUnitAmount": null,
+      "currencyOptions": [],
+      "product": {
+        "id": "prod_legacy",
+        "name": "Legacy",
+        "active": false,
+        "defaultPrice": null
+      }
+    }
+  ],
+  "portalConfigurations": [
+    {
+      "id": "bpc_clean",
+      "isDefault": true,
+      "customerUpdate": true,
+      "invoiceHistory": true,
+      "paymentMethodUpdate": true,
+      "subscriptionCancel": true,
+      "subscriptionUpdate": true,
+      "loginPage": true,
+      "subscriptionUpdateProration": "create_prorations",
+      "subscriptionUpdateAllowedUpdates": [
+        "price",
+        "quantity"
+      ],
+      "defaultReturnUrl": "https://example.com/account"
+    }
+  ],
+  "taxSettings": {
+    "status": "active",
+    "defaultTaxBehavior": "exclusive",
+    "provider": "stripe",
+    "headOffice": {
+      "country": "US",
+      "state": "CA",
+      "postalCode": "94103"
+    },
+    "hasActiveRegistration": true
+  },
+  "subscriptionSummary": {
+    "total": 2,
+    "byStatus": {
+      "active": 2
+    },
+    "byBillingMode": {
+      "flexible": 2
+    },
+    "byTrialEndBehavior": {},
+    "pausedCollectionCount": 0,
+    "pausedIndefinitelyCount": 0,
+    "byPauseReason": {},
+    "finalizationFailedCount": 0,
+    "unpausableCount": 0,
+    "byUnpausableReason": {}
+  },
+  "meters": [
+    {
+      "id": "mtr_api",
+      "displayName": "API calls",
+      "status": "active",
+      "eventName": "api_call"
+    }
+  ],
+  "thinEventDestinations": [
+    {
+      "id": "ed_alerts",
+      "name": "meter alerts",
+      "status": "enabled",
+      "enabledEvents": [
+        "v1.billing.meter.error_report_triggered"
+      ],
+      "eventsFrom": null
+    }
+  ],
+  "radarSettings": null,
+  "coupons": [
+    {
+      "id": "co_welcome",
+      "name": "WELCOME10",
+      "percentOff": 10.0,
+      "amountOff": null,
+      "currency": null,
+      "duration": "once",
+      "valid": true,
+      "appliesToProducts": null,
+      "amountOffByCurrency": {}
+    },
+    {
+      "id": "co_legacy",
+      "name": "LEGACY20",
+      "percentOff": 20,
+      "amountOff": null,
+      "currency": null,
+      "duration": "once",
+      "valid": true,
+      "appliesToProducts": [
+        "prod_legacy"
+      ],
+      "amountOffByCurrency": {}
+    }
+  ],
+  "scopeProbe": [
+    {
+      "scope": "account",
+      "granted": true
+    },
+    {
+      "scope": "webhook_endpoints",
+      "granted": true
+    },
+    {
+      "scope": "prices",
+      "granted": true
+    },
+    {
+      "scope": "billing_portal",
+      "granted": true
+    },
+    {
+      "scope": "tax",
+      "granted": true
+    },
+    {
+      "scope": "subscriptions",
+      "granted": true
+    },
+    {
+      "scope": "meters",
+      "granted": true
+    },
+    {
+      "scope": "event_destinations",
+      "granted": true
+    },
+    {
+      "scope": "coupons",
+      "granted": true
+    }
+  ],
+  "truncated": [],
+  "_meta": {
+    "description": "A valid coupon restricted (applies_to.products) to a product that is inactive, so it can discount nothing a customer can buy.",
+    "capturedAt": "2026-12-21T00:00:00Z",
+    "capturedApiVersion": "2026-12-16.endive",
+    "expectedRules": [
+      "COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS"
+    ],
+    "expectedSeverities": [
+      "low"
+    ]
+  }
+}

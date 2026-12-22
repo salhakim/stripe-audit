@@ -6,7 +6,7 @@ import { buildAuditResult, renderMarkdown } from '../../src/report'
 import type { BuildAuditResultOptions } from '../../src/report'
 import type { Finding, StripeAccountSnapshot } from '../../src/types'
 
-const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-12-16.endive.json'
 const loadSnap = () => JSON.parse(readFileSync(FIXTURE, 'utf8')) as StripeAccountSnapshot
 
 function demoResult(opts: Partial<BuildAuditResultOptions> = {}) {
@@ -43,7 +43,7 @@ describe('renderMarkdown — GitHub-flavored report', () => {
     const md = renderMarkdown(demoResult())
     expect(md).toMatch(/score/i)
     expect(md).toMatch(/grade/i)
-    expect(md).toContain('2026-06-24.dahlia')
+    expect(md).toContain('2026-12-16.endive')
   })
 
   it('always renders a Skipped section and a Suppressed (N) footnote (N=0 here)', () => {

@@ -11,11 +11,13 @@ import {
   HIGH_PERCENT_COUPON,
   HIGH_AMOUNT_COUPON,
   FOREVER_COUPON_STILL_VALID,
+  COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS,
   DEFAULT_HIGH_PERCENT_THRESHOLD,
   DEFAULT_HIGH_AMOUNT_THRESHOLD,
+  formatMinorAmount,
 } from '../../src/rules/coupons'
 import { isDeepRule } from '../../src/engine'
-import type { SnapshotCoupon, StripeAccountSnapshot } from '../../src/types'
+import type { SnapshotCoupon, SnapshotPrice, StripeAccountSnapshot } from '../../src/types'
 
 const coupon = (over: Partial<SnapshotCoupon> = {}): SnapshotCoupon => ({
   id: 'co_1',
@@ -26,6 +28,7 @@ const coupon = (over: Partial<SnapshotCoupon> = {}): SnapshotCoupon => ({
   duration: 'once',
   valid: true,
   appliesToProducts: null,
+  amountOffByCurrency: {},
   ...over,
 })
 
@@ -130,12 +133,37 @@ describe('HIGH_AMOUNT_COUPON', () => {
     expect(HIGH_AMOUNT_COUPON.check(snap, { threshold: Infinity })).toEqual([])
   })
 
-  it('renders a null-currency amount without crashing (minor-unit fallback)', () => {
+  it('renders a null-currency amount without crashing (smallest-unit fallback)', () => {
     const findings = HIGH_AMOUNT_COUPON.check(
       snapWith([coupon({ id: 'co_nc', amountOff: 90_000, currency: null })]),
     )
     expect(findings).toHaveLength(1)
-    expect(findings[0].title).toContain('minor units')
+    expect(findings[0].title).toContain('90000 (smallest currency unit)')
+  })
+
+  it('formats zero-decimal and three-decimal currencies correctly (no blanket divide by 100)', () => {
+    expect(formatMinorAmount(50_000, 'usd')).toBe('500.00 USD')
+    expect(formatMinorAmount(50_000, 'jpy')).toBe('50000 JPY')
+    expect(formatMinorAmount(50_000, 'KRW')).toBe('50000 KRW')
+    expect(formatMinorAmount(50_000, 'kwd')).toBe('50.000 KWD')
+    const [jpy] = HIGH_AMOUNT_COUPON.check(snapWith([coupon({ amountOff: 50_000, currency: 'jpy' })]))
+    expect(jpy.title).toContain('50000 JPY')
+    expect(jpy.title).not.toContain('500.00')
+  })
+
+  it('considers currency_options amounts and reports the largest one over the threshold', () => {
+    const multi = coupon({
+      id: 'co_multi',
+      amountOff: 1_000,
+      currency: 'usd',
+      amountOffByCurrency: { eur: 900, jpy: 80_000 },
+    })
+    const findings = HIGH_AMOUNT_COUPON.check(snapWith([multi]))
+    expect(findings).toHaveLength(1)
+    expect(findings[0].title).toContain('80000 JPY')
+    // Below the threshold in every currency → clean.
+    const small = coupon({ amountOff: 1_000, currency: 'usd', amountOffByCurrency: { eur: 900 } })
+    expect(HIGH_AMOUNT_COUPON.check(snapWith([small]))).toEqual([])
   })
 
   it('is clean for invalid, percent-based, below-threshold, and null-region cases', () => {
@@ -214,5 +242,73 @@ describe('FOREVER_COUPON_STILL_VALID', () => {
   it("declares requires: ['coupons'] and derives to deep tier", () => {
     expect(FOREVER_COUPON_STILL_VALID.requires).toEqual(['coupons'])
     expect(isDeepRule(FOREVER_COUPON_STILL_VALID)).toBe(true)
+  })
+})
+
+describe('coupon fix text — only what Stripe allows', () => {
+  // A coupon update accepts only name, metadata and currency_options, so the fix
+  // cannot be "set redeem_by / max_redemptions".
+  it('every coupon rule tells the user to delete the coupon or deactivate promotion codes', () => {
+    const findings = [
+      ...HIGH_PERCENT_COUPON.check(snapWith([coupon({ percentOff: 100 })])),
+      ...HIGH_AMOUNT_COUPON.check(snapWith([coupon({ amountOff: 90_000, currency: 'usd' })])),
+      ...FOREVER_COUPON_STILL_VALID.check(snapWith([coupon({ duration: 'forever' })])),
+    ]
+    expect(findings).toHaveLength(3)
+    for (const f of findings) {
+      expect(f.remediation).toContain('Delete the coupon (existing discounts stay) or deactivate its promotion codes.')
+      expect(f.remediation).not.toMatch(/\(set redeem_by|bound it \(redeem_by/)
+    }
+  })
+})
+
+describe('COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS', () => {
+  const price = (productId: string, active: boolean): SnapshotPrice => ({
+    id: `price_${productId}`,
+    active: true,
+    taxBehavior: 'exclusive',
+    currency: 'usd',
+    unitAmount: 1000,
+    type: 'recurring',
+    recurring: { interval: 'month', intervalCount: 1 },
+    nickname: null,
+    lookupKey: null,
+    customUnitAmount: null,
+    currencyOptions: [],
+    product: { id: productId, name: productId, active, defaultPrice: null },
+  })
+  const snap = (coupons: SnapshotCoupon[]) => ({
+    ...snapWith(coupons),
+    prices: [price('prod_old', false), price('prod_older', false), price('prod_live', true)],
+  })
+
+  it('fires low on a valid coupon whose products are all inactive', () => {
+    const findings = COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(
+      snap([coupon({ id: 'co_dead', appliesToProducts: ['prod_old', 'prod_older'] })]),
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0].severity).toBe('low')
+    expect(findings[0].affectedResourceId).toBe('co_dead')
+    expect(findings[0].description).toContain('2 products and all of them are inactive')
+  })
+  it('returns [] when any restricted product is active, or unknown to the audit', () => {
+    expect(
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: ['prod_old', 'prod_live'] })])),
+    ).toEqual([])
+    expect(
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: ['prod_old', 'prod_unseen'] })])),
+    ).toEqual([])
+  })
+  it('returns [] for an unscoped or invalid coupon, or a null region', () => {
+    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: null })]))).toEqual([])
+    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: [] })]))).toEqual([])
+    expect(
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ valid: false, appliesToProducts: ['prod_old'] })])),
+    ).toEqual([])
+    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snapWith(null))).toEqual([])
+  })
+  it('is a deep rule that also reads prices (for product active flags)', () => {
+    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.requires).toEqual(['coupons', 'prices'])
+    expect(isDeepRule(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS)).toBe(true)
   })
 })

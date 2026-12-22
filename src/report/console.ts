@@ -21,10 +21,11 @@
  */
 import chalk from 'chalk'
 import { stripControl } from './tty'
-import { describeFilter } from './result'
+import { describeDenied, describeFilter, scoreQualifier } from './result'
 import type { AuditResult, AuditSummary } from './result'
 import type { Grade } from '../score'
 import type { Category, Severity } from '../types'
+import { groupFindings, describeSample } from './group'
 
 const SEVERITY_ORDER: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 const SEVERITY_LABEL: Record<Severity, string> = {
@@ -102,10 +103,9 @@ function pad(text: string, width: number): string {
   return text.length >= width ? text : text + ' '.repeat(width - text.length)
 }
 
-/** The score/grade gauge line; a filtered run's grade is annotated `(filtered)`. */
-function renderGauge(summary: AuditSummary, filtered: boolean): string {
+/** The score/grade gauge line; `suffix` marks a grade that does not cover the whole account. */
+function renderGauge(summary: AuditSummary, suffix: string): string {
   const painted = GRADE_PAINT[summary.grade]
-  const suffix = filtered ? ' (filtered)' : ''
   return `Score  ${painted(`[${gauge(summary.score)}]`)} ${summary.score}/100 — Grade ${painted(
     summary.grade,
   )}${suffix}`
@@ -168,7 +168,7 @@ export function renderConsole(result: AuditResult): string {
   lines.push('')
 
   // 1. Score/grade gauge.
-  lines.push(renderGauge(summary, Boolean(result.filter)))
+  lines.push(renderGauge(summary, scoreQualifier(result)))
 
   // Baseline gate verdict — a one-liner so a non-JSON CI user sees the gate
   // result without parsing the JSON block. Rendered only when a baseline was supplied.
@@ -192,6 +192,9 @@ export function renderConsole(result: AuditResult): string {
       ),
     )
   }
+  if (result.denied) {
+    lines.push(chalk.yellow(`⚠ Coverage: PARTIAL — ${describeDenied(result)}`))
+  }
   if (result.truncated.length > 0) {
     lines.push(
       chalk.yellow(
@@ -199,7 +202,7 @@ export function renderConsole(result: AuditResult): string {
           '(findings there may be incomplete).',
       ),
     )
-  } else if (!result.filter) {
+  } else if (!result.filter && !result.denied) {
     lines.push(chalk.dim('Coverage: full — every region scanned within limits.'))
   }
   lines.push('')
@@ -217,15 +220,25 @@ export function renderConsole(result: AuditResult): string {
   if (result.findings.length === 0) {
     lines.push(chalk.green('No active findings — your billing configuration looks healthy.'))
   } else {
+    // One entry per rule: a rule that hit 200 prices is one line with a count, so
+    // it can't bury the other problems. JSON output keeps every finding.
+    const groups = groupFindings(result.findings)
     for (const severity of SEVERITY_ORDER) {
-      const inBand = result.findings.filter((f) => f.severity === severity)
+      const inBand = groups.filter((g) => g.severity === severity)
       if (inBand.length === 0) continue
-      lines.push(SEVERITY_PAINT[severity](`${SEVERITY_LABEL[severity]} (${inBand.length})`))
-      for (const finding of inBand) {
+      const findingCount = inBand.reduce((n, g) => n + g.count, 0)
+      const header =
+        findingCount === inBand.length
+          ? `${SEVERITY_LABEL[severity]} (${findingCount})`
+          : `${SEVERITY_LABEL[severity]} (${inBand.length} rules, ${findingCount} findings)`
+      lines.push(SEVERITY_PAINT[severity](header))
+      for (const group of inBand) {
         // Strip terminal control sequences from account-derived finding text so a
         // hostile product name / webhook URL can't manipulate the terminal.
-        lines.push(`  • ${stripControl(finding.title)}`)
-        lines.push(chalk.dim(`    ${stripControl(finding.remediation)}`))
+        lines.push(`  • ${stripControl(group.title)}`)
+        const sample = describeSample(group)
+        if (sample !== '') lines.push(chalk.dim(`    ${stripControl(sample)}`))
+        lines.push(chalk.dim(`    ${stripControl(group.remediation)}`))
       }
       lines.push('')
     }

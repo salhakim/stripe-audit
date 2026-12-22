@@ -2,41 +2,35 @@
 
 exports[`renderConsole — basic severity-grouped (default reporter) > matches the committed snapshot (ANSI-stripped for stability) 1`] = `
 "stripe-audit
-Stripe API 2026-06-24.dahlia · account live · 2026-06-24T00:00:00.000Z
+Stripe API 2026-12-16.endive · account live · 2026-06-24T00:00:00.000Z
 
 Score  [░░░░░░░░░░░░░░░░░░░░░░░░] 0/100 — Grade F
 Coverage: full — every region scanned within limits.
 
 Findings by severity
-  Critical  ██ 1
-  High      █████████████ 8
-  Medium    ████████████████████████ 15
-  Low       ██████████ 6
-  Info      ███ 2
+  Critical   0
+  High      █████████████ 7
+  Medium    ████████████████████████ 13
+  Low       ██████████████████ 10
+  Info       0
 
 Findings by category
-  webhooks       ███████████████████ 7
-  billing        ████████████████ 6
-  security       ███████████ 4
-  configuration  ████████████████ 6
+  webhooks       █████████████████████ 7
+  billing        █████████████████████ 7
+  security       █████████ 3
+  configuration  ███████████████ 5
   payments        0
-  pricing        ████████████████████████ 9
+  pricing        ████████████████████████ 8
 
-Critical (1)
-  • Webhook endpoint subscribes to all events (*)
-    Subscribe each endpoint to the explicit list of events it handles. Reserve \`*\` for debugging, never production billing.
-
-High (8)
+High (7)
   • Webhook endpoint is disabled
     Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.
   • Insecure (non-HTTPS) webhook URL
-    Serve the receiver over HTTPS and update the endpoint URL to an \`https://\` origin.
+    Serve the receiver over HTTPS with a valid certificate and update the endpoint URL to an \`https://\` origin.
   • Test/local webhook endpoint on a live account
     Point live endpoints at a production HTTPS origin. Use test-mode keys and local tunnels for development, never the live account.
   • Customer portal does not allow payment method updates
     Enable "Customer can update their payment methods" on the default portal configuration.
-  • Active product has no active price
-    Activate a price for the product, or archive the product if it is no longer sold.
   • Live-mode key is seeing test data
     Use a key whose prefix matches the environment you intend to audit.
   • Account is not able to create charges
@@ -44,13 +38,13 @@ High (8)
   • Account has outstanding requirements
     Submit the outstanding requirements in the Stripe Dashboard before they disable the account.
 
-Medium (15)
-  • Unusually many enabled webhook endpoints (12)
-    Audit the endpoint list and remove any that are no longer needed. Set \`options.threshold\` to tune this advisory for your integration.
+Medium (13)
+  • Webhook endpoint subscribes to all events (*)
+    Subscribe the endpoint to the explicit list of events it handles. Reserve \`*\` for debugging.
   • Duplicate webhook endpoint URL
     Consolidate to a single endpoint per URL and delete the duplicates, or give each a distinct URL if duplication is intentional.
-  • Webhook endpoint pinned to an outdated API version
-    Upgrade the endpoint to the latest API version after confirming your handler tolerates the newer event shapes, or intentionally re-pin it.
+  • Webhook endpoint pinned 4 major API versions behind
+    An existing endpoint's API version cannot be changed. Create a second endpoint at the new version, run both in parallel while you confirm your handler, then disable the old one. Or move to thin events, which are not versioned.
   • Customer portal does not offer self-serve cancellation
     Enable "Customer can cancel subscriptions" on the default portal configuration.
   • Customer portal does not show invoice history
@@ -59,30 +53,33 @@ Medium (15)
     Enable "Customer can update their information" on the default portal configuration.
   • Portal plan changes apply no proration
     Set the portal's subscription-update proration behavior to 'create_prorations' (or 'always_invoice') so upgrades are billed correctly.
+  • Active product has no active price
+    If customers should buy this product by price ID, activate a price for it. If it is no longer sold, archive the product. If you price it inline with \`price_data\`, suppress this rule.
   • Active price is set to zero
     Confirm the zero amount is intentional; otherwise set a non-zero unit amount.
-  • Product default price missing or inactive
-    Set the product default price to an active price.
-  • Product default price missing or inactive
-    Set the product default price to an active price.
-  • Active price has unspecified tax behavior
-    Set the price's tax_behavior to 'inclusive' or 'exclusive'.
   • Customer-chosen price has no minimum
     Set a minimum on the custom unit amount so pay-what-you-want has a floor.
-  • No default tax behavior configured
-    Set a default tax behavior ('inclusive' or 'exclusive') in your Stripe Tax settings.
-  • Stripe Tax onboarding is incomplete
-    Finish Stripe Tax onboarding (origin address + default product tax code) to move status to active.
+  • Stripe Tax is not ready to calculate tax
+    Add your head office address (and a preset product tax code) in Settings → Tax to move the status to active. If you handle tax outside Stripe, suppress this rule.
+  • US head office address cannot be used to calculate tax
+    Add at least the postal code to the head office address (Settings → Tax, or head_office[address][postal_code] on the Tax Settings API). A full street address gives the most precise result.
   • No statement descriptor configured
     Set a clear statement descriptor in the Stripe Dashboard (Settings → Public details / Payments).
 
-Low (6)
+Low (9 rules, 10 findings)
+  • Unusually many enabled webhook endpoints (12)
+    Audit the endpoint list and remove any that are no longer needed. To tune this advisory, set \`ruleOptions.WEBHOOK_TOO_MANY_ENDPOINTS.threshold\` in your stripe-audit config.
   • Customer portal hosted login page is disabled
     Enable the hosted login page on the default portal configuration if you want a standalone portal URL.
+  • Customer portal shows no link back to your site
+    Set a default redirect link on the default portal configuration (Settings → Billing → Customer portal), or pass return_url whenever you create a portal session.
   • Active recurring price has no lookup key
     Assign a stable lookup_key to the price so your integration references it by key, not id.
+  • Product default price is inactive — 2 products
+    prodA, prodC
+    Set the product default price to one of its active prices, or archive the product if it is no longer sold.
   • Multiple active prices for the same product and cadence
-    Archive the redundant prices, keeping one canonical active price per currency/cadence/amount (grandfathered prices aside).
+    If the duplicates are not intentional, archive the extras and give the one you keep a lookup_key. Keep any you still need for existing subscribers active.
   • Product mixes multi-currency mechanisms
     Pick one multi-currency mechanism per product — either separate Price objects per currency, or a single price with currency_options.
   • Account branding (icon/logo) not configured
@@ -90,12 +87,6 @@ Low (6)
   • No default account tax IDs configured for invoices
     Set default account tax IDs in your invoice settings so they appear on every invoice.
 
-Info (2)
-  • v2 event destinations were not audited
-    Review v2 event destinations separately in the Stripe Dashboard if your integration uses them.
-  • Restricted key did not grant every read scope
-    Grant the key read access to tax for a complete audit, or accept the reduced coverage.
-
-Skipped rules: BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep)
+Skipped rules: BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), SUBSCRIPTIONS_PAUSED (requires-deep), SUBSCRIPTION_INVOICE_FINALIZATION_FAILED (requires-deep), PAUSE_ON_FAILURE_WILL_CANCEL (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep), COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (requires-deep)
 Suppressed (0)"
 `;

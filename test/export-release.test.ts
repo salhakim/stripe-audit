@@ -45,6 +45,9 @@ const FAKE_OBS_REF = 'obs' + '-' + '42'
 // That ceiling was the live blind spot: ids past it passed silently and reached the
 // public mirror, so the range is now unbounded and this pins it.
 const FAKE_HIGH_CAMP_ID = 'C' + '87'
+// A path into the private docs cache — the exact shape 0.3.0 shipped inside its
+// dropped-rule evidence. Assembled so this shipped file cannot trip the guard.
+const FAKE_CACHE_PATH = 'learn' + 'ings/stack-documentation/stripe/x.md'
 
 function sh(script: string, args: string[], env?: NodeJS.ProcessEnv) {
   return spawnSync('bash', [script, ...args], {
@@ -167,6 +170,25 @@ describe.runIf(TOOLING_PRESENT)('verify-export-clean.sh — each guard fails clo
     const r = sh(VERIFY, [probe])
     expect(r.status).not.toBe(0)
     expect(r.stderr).toContain('MISSION-VOCABULARY')
+  })
+
+  it('a private docs-cache path in content → non-zero', () => {
+    const probe = freshDir('c7-cache-')
+    mkdirSync(join(probe, 'dist'), { recursive: true })
+    writeFileSync(join(probe, 'dist', 'cli.js'), `const e = "${FAKE_CACHE_PATH}"\n`)
+    const r = sh(VERIFY, [probe])
+    expect(r.status).not.toBe(0)
+    expect(r.stderr).toContain('docs-cache')
+  })
+
+  it('the ignore configs may name the docs cache (that is how it stays out)', () => {
+    const probe = freshDir('c7-cacheok-')
+    mkdirSync(join(probe, 'src'), { recursive: true })
+    writeFileSync(join(probe, 'src', 'ok.ts'), 'export const ok = true\n')
+    const dir = FAKE_CACHE_PATH.split('/')[0] + '/'
+    writeFileSync(join(probe, '.gitignore'), `${dir}\n`)
+    writeFileSync(join(probe, '.npmignore'), `${dir}\n`)
+    expect(sh(VERIFY, [probe]).stderr).not.toContain('docs-cache')
   })
 
   it('MISSION-VOCABULARY catches a STANDALONE camp ID with no upper bound', () => {

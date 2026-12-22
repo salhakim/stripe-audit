@@ -15,6 +15,7 @@
  * and never touches key material, so the output can never leak a Stripe key.
  */
 import { escapeXml } from './escape'
+import { scoreQualifier } from './result'
 import type { AuditResult, AuditSummary } from './result'
 import type { Severity } from '../types'
 
@@ -79,10 +80,10 @@ function boxWidth(text: string): number {
 export function renderBadge(result: AuditResult): string {
   const { summary } = result
   const labelText = 'Stripe Health'
-  // A filtered run's badge is annotated so a README badge can never
+  // A filtered or partial run's badge is annotated so a README badge can never
   // present a filtered grade as the full-audit grade — the same false-assurance
   // hole the other reporters close with their FILTERED coverage line.
-  const valueText = `${summary.grade} (${summary.score})${result.filter ? ' (filtered)' : ''}`
+  const valueText = `${summary.grade} (${summary.score})${scoreQualifier(result)}`
   const ariaLabel = `Stripe Health: ${valueText}`
 
   const labelW = boxWidth(labelText)

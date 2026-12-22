@@ -59,14 +59,32 @@ describe('flag surface (--help)', () => {
       '--output',
       '--severity',
       '--category',
-      '--quiet',
-      '--only-failures',
       '--demo',
       '--list-rules',
       '--version',
     ]) {
       expect(stdout, `missing ${flag}`).toContain(flag)
     }
+  })
+
+  it('hides the deprecated no-op flags from --help (they are still accepted)', () => {
+    const { stdout } = run(['--help'])
+    expect(stdout).not.toContain('--quiet')
+    expect(stdout).not.toContain('--only-failures')
+    expect(stdout).toContain('mcp')
+  })
+
+  it('refuses a filter that matches no rules (exit 2), naming the filter', () => {
+    const { stderr, status } = run(['--demo', '--category', 'payments'])
+    expect(status).toBe(2)
+    expect(stderr).toMatch(/category=payments\) matches no rules/)
+  })
+
+  it('a severity no rule has still runs (a threshold, not a selection) and says so', () => {
+    const { stdout, stderr, status } = run(['--demo', '--severity', 'critical', '--output', 'json'])
+    expect(status).toBe(0)
+    expect(JSON.parse(stdout).findings).toEqual([])
+    expect(stderr).toMatch(/note — no rule matches the filter \(severity=critical\)/)
   })
 
   it('lists every post-v0.1.0 flag', () => {
@@ -80,9 +98,43 @@ describe('flag surface (--help)', () => {
       '--config',
       '--no-config',
       '--working-directory',
+      '--explain',
     ]) {
       expect(stdout, `missing ${flag}`).toContain(flag)
     }
+  })
+})
+
+describe('--explain', () => {
+  it('explains a rule without a key (case-insensitive)', () => {
+    const { stdout, status } = run(['--explain', 'price_no_lookup_key'])
+    expect(status).toBe(0)
+    expect(stdout).toMatch(/^PRICE_NO_LOOKUP_KEY — /)
+    expect(stdout).toContain('Needs read access to: Prices (plan_read)')
+    expect(stdout).toMatch(/How to fix: .+/)
+    expect(stdout).toMatch(/Stripe docs: https:\/\/docs\.stripe\.com\//)
+  })
+
+  it('--output json is the explanation object', () => {
+    const { stdout, status } = run(['--explain', 'PRICE_NO_LOOKUP_KEY', '--output', 'json'])
+    expect(status).toBe(0)
+    expect(JSON.parse(stdout)).toMatchObject({
+      status: 'active',
+      id: 'PRICE_NO_LOOKUP_KEY',
+      scope: 'base',
+    })
+  })
+
+  it('explains a dropped rule as not built, with the reason', () => {
+    const { stdout, status } = run(['--explain', 'SMART_RETRIES_DISABLED'])
+    expect(status).toBe(0)
+    expect(stdout).toMatch(/not built \(api-gap\)/)
+  })
+
+  it('an unknown rule id is a usage error (exit 2)', () => {
+    const { stderr, status } = run(['--explain', 'NOT_A_RULE'])
+    expect(status).toBe(2)
+    expect(stderr).toMatch(/no rule 'NOT_A_RULE'/)
   })
 })
 
@@ -198,8 +250,12 @@ describe('registered-but-unwired flags (honesty notice)', () => {
   const demoStatus = () => run(['--demo', '--output', 'json']).status
 
   const cases: Array<{ name: string; arg: string[]; match: RegExp }> = [
-    { name: '--quiet', arg: ['--quiet'], match: /--quiet is not implemented/i },
-    { name: '--only-failures', arg: ['--only-failures'], match: /--only-failures is not implemented/i },
+    { name: '--quiet', arg: ['--quiet'], match: /--quiet is deprecated and does nothing/i },
+    {
+      name: '--only-failures',
+      arg: ['--only-failures'],
+      match: /--only-failures is deprecated and does nothing/i,
+    },
   ]
 
   for (const { name, arg, match } of cases) {
@@ -228,7 +284,8 @@ describe('registered-but-unwired flags (honesty notice)', () => {
 })
 
 describe('baseline flags (wired end-to-end)', () => {
-  const tmpBaseline = () => join(mkdtempSync(join(tmpdir(), 'stripe-audit-baseline-')), 'baseline.json')
+  const tmpBaseline = () =>
+    join(mkdtempSync(join(tmpdir(), 'stripe-audit-baseline-')), 'baseline.json')
 
   it('--write-baseline writes a parseable baseline (fingerprints) and exits 0', () => {
     const file = tmpBaseline()

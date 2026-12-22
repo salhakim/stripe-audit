@@ -42,11 +42,17 @@ describe('renderOnboardingPanel (copy)', () => {
 
   it('deep variant lists base-6 + deep read scopes, base variant does not', () => {
     const deepPanel = stripAnsi(renderOnboardingPanel({ deep: true }))
-    for (const scope of ['Subscriptions', 'Billing Meters', 'Event Destinations', 'Coupons']) {
+    for (const scope of [
+      'Subscriptions (subscription_read)',
+      'Billing Meters (billing_meter_read)',
+      'Coupons (coupon_read)',
+    ]) {
       expect(deepPanel).toContain(`• ${scope}: Read`)
       expect(panel).not.toContain(`• ${scope}: Read`)
     }
-    expect(deepPanel).toContain('10 resources')
+    // Event destinations are covered by webhook_read, so there is no fourth deep line.
+    expect(deepPanel.match(/webhook_read/g)).toHaveLength(1)
+    expect(deepPanel).toContain('9 resources')
     expect(deepPanel).not.toMatch(/radar/i) // DROPPED — never requested (S4)
     // The run instruction matches the flow that showed the panel: deep keeps --deep.
     expect(deepPanel).toContain('stripe-audit --deep --key')

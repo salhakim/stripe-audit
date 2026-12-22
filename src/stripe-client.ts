@@ -27,7 +27,7 @@ type PinnedApiVersion = NonNullable<
  * the installed `stripe` SDK's exported `ApiVersion` — bump this and the SDK
  * together (and re-capture any version-stamped fixtures).
  */
-export const STRIPE_API_VERSION: PinnedApiVersion = '2026-06-24.dahlia'
+export const STRIPE_API_VERSION: PinnedApiVersion = '2026-12-16.endive'
 
 /**
  * Test-only base-URL seam, LOOPBACK-ONLY by construction.

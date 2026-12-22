@@ -28,11 +28,19 @@ jobs:
     name: pre-publish smoke + provenance publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Protected environment: STRIPE_AUDIT_RELEASE_KEY and NPM_TOKEN are
+    # ENVIRONMENT secrets of `release`, which only `main` may deploy to and which
+    # requires a maintainer's approval — the job is not sent to a runner, and no
+    # secret is released to it, until a reviewer approves the run.
+    # test/workflow-secrets-posture.test.ts fails CI if this posture regresses.
+    environment: release
     permissions:
       contents: read
       id-token: write # OIDC token minted for npm provenance attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # publish needs no git credentials
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24

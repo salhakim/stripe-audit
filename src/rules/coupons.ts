@@ -2,7 +2,7 @@
  * stripe-audit — coupon rule cluster (deep tier).
  *
  * Routed to deep mode by the verify-gate DEEP-SCOPE verdict
- * (`docs/verify-gates/COUPON_SCOPE.md`): the Coupon is its own API resource
+ * (the COUPON_SCOPE readability verify-gate): the Coupon is its own API resource
  * outside the base-6 read scopes, so coupon reads need their own restricted-key
  * permission. Both rules declare `requires: ['coupons']` and are SKIPPED in
  * base mode. The third coupon rule from the original spec (the coupon→price
@@ -21,18 +21,47 @@ import { DOCS } from './_docs'
 export const DEFAULT_HIGH_PERCENT_THRESHOLD = 90
 
 /**
- * Default trip threshold for {@link HIGH_AMOUNT_COUPON}, in the coupon's currency
- * MINOR unit (e.g. cents) — 50 000 ≈ 500.00 in a two-decimal currency.
+ * Default trip threshold for {@link HIGH_AMOUNT_COUPON}, in Stripe's smallest
+ * currency unit (the unit `amount_off` is stored in) — 50 000 is 500.00 in a
+ * two-decimal currency and ¥50,000 in JPY, a zero-decimal one.
  *
- * CURRENCY-NAIVE BY DESIGN: `amount_off` is an absolute minor-unit value and there
- * is NO coupon→price linkage in Stripe's model (that linkage is a permanent
- * non-goal — see `dropped.ts` COUPON_FOREVER_ON_ALL_PRICES), so the rule cannot
- * judge a discount relative to what it discounts. It flags any still-valid
- * fixed-amount coupon at/above this raw threshold in ANY currency's minor unit; a
- * zero-decimal currency (e.g. JPY) therefore trips at a smaller nominal value. Tune
+ * NO EXCHANGE RATES: there is NO coupon→price linkage in Stripe's model (that
+ * linkage is a permanent non-goal — see `dropped.ts` COUPON_FOREVER_ON_ALL_PRICES),
+ * so the rule cannot judge a discount relative to what it discounts, and it does
+ * not convert between currencies. It compares each amount (the coupon's own and
+ * every `currency_options` amount) against this raw smallest-unit threshold. Tune
  * per-account via the guarded `threshold` override, exactly like the percent rule.
  */
 export const DEFAULT_HIGH_AMOUNT_THRESHOLD = 50_000
+
+/**
+ * Currencies whose smallest unit is the whole unit (no decimals), per
+ * https://docs.stripe.com/currencies#zero-decimal. `amount_off: 50000` in JPY is
+ * ¥50,000, not ¥500.00.
+ */
+const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([
+  'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
+  'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf',
+])
+
+/** Currencies with three decimal places, per https://docs.stripe.com/currencies#three-decimal. */
+const THREE_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set(['bhd', 'jod', 'kwd', 'omr', 'tnd'])
+
+/**
+ * Render a smallest-unit amount in major units for its currency, e.g.
+ * `(50000, 'usd')` → `500.00 USD`, `(50000, 'jpy')` → `50000 JPY`.
+ */
+export function formatMinorAmount(amount: number, currency: string): string {
+  const code = currency.toLowerCase()
+  const decimals = ZERO_DECIMAL_CURRENCIES.has(code) ? 0 : THREE_DECIMAL_CURRENCIES.has(code) ? 3 : 2
+  return `${(amount / 10 ** decimals).toFixed(decimals)} ${code.toUpperCase()}`
+}
+
+/** The remediation every coupon rule shares: a coupon's redemption limits cannot be edited after creation. */
+const COUPON_REMEDIATION =
+  'Delete the coupon (existing discounts stay) or deactivate its promotion codes. A coupon cannot be ' +
+  'edited to add redeem_by or max_redemptions after it is created; only its name, metadata and ' +
+  'currency_options can change.'
 
 /**
  * How wide a coupon's discount reaches, from `applies_to.products`.
@@ -82,8 +111,7 @@ export const HIGH_PERCENT_COUPON: Rule = defineRule({
             `(≥ ${threshold}%). A leaked or forgotten giveaway-grade coupon silently erases revenue on ` +
             'every invoice it touches.',
           remediation:
-            'If the coupon is no longer meant to circulate, delete it or let it expire (set redeem_by / ' +
-            'max_redemptions). Keep steep discounts on short-lived, single-use promotion codes instead.',
+            `${COUPON_REMEDIATION} Keep steep discounts on short-lived, single-use promotion codes instead.`,
           docsUrl: DOCS.coupons,
           affectedResourceId: coupon.id,
           affectedResourceType: 'coupon',
@@ -108,29 +136,39 @@ export const HIGH_AMOUNT_COUPON: Rule = defineRule({
       typeof override === 'number' && Number.isFinite(override) && override >= 0
         ? override
         : DEFAULT_HIGH_AMOUNT_THRESHOLD
-    return (snapshot.coupons ?? [])
-      .filter((c) => c.valid && c.amountOff !== null && c.amountOff >= threshold)
-      .map((coupon) => {
-        // amount_off is minor units; render major units for humans. Currency may be
-        // null on some coupons — fall back to the raw minor-unit value then.
-        const major = coupon.currency
-          ? `${(coupon.amountOff! / 100).toFixed(2)} ${coupon.currency.toUpperCase()}`
-          : `${coupon.amountOff} (minor units)`
-        return buildFinding(HIGH_AMOUNT_COUPON, {
-          title: `Coupon ${coupon.name ?? coupon.id} takes ${major} off and is still redeemable`,
+    return (snapshot.coupons ?? []).flatMap((coupon) => {
+      if (!coupon.valid || coupon.amountOff === null) return []
+      // Every amount the coupon can take off: its own, plus each currency_options
+      // amount on a multi-currency coupon. The largest at/over the threshold is
+      // the one reported.
+      const amounts: Array<[string | null, number]> = [
+        [coupon.currency, coupon.amountOff],
+        ...Object.entries(coupon.amountOffByCurrency),
+      ]
+      const over = amounts
+        .filter(([, amount]) => amount >= threshold)
+        .sort(([, a], [, b]) => b - a)
+      if (over.length === 0) return []
+      const [currency, amount] = over[0]
+      // Currency may be null on some coupons — fall back to the raw smallest-unit value.
+      const shown = currency ? formatMinorAmount(amount, currency) : `${amount} (smallest currency unit)`
+      const others = over.length > 1 ? ` (${over.length} of its currency amounts are at or over the threshold)` : ''
+      return [
+        buildFinding(HIGH_AMOUNT_COUPON, {
+          title: `Coupon ${coupon.name ?? coupon.id} takes ${shown} off and is still redeemable`,
           description:
-            `Coupon '${coupon.name ?? coupon.id}' is valid with a fixed amount_off of ${coupon.amountOff} ` +
-            `minor units (≥ ${threshold}). A leaked or forgotten large fixed discount silently erases ` +
-            'revenue on every invoice it touches. (This is an absolute, currency-naive threshold — there ' +
-            'is no coupon→price linkage in Stripe to size it against; tune it to your pricing.)',
-          remediation:
-            'If the coupon is no longer meant to circulate, delete it or bound it (redeem_by / ' +
-            'max_redemptions). Keep steep discounts on short-lived, single-use promotion codes instead.',
+            `Coupon '${coupon.name ?? coupon.id}' is valid with a fixed discount of ${shown}${others}, ` +
+            `at or over the threshold of ${threshold} in the currency's smallest unit. A leaked or ` +
+            'forgotten large fixed discount silently erases revenue on every invoice it touches. (The ' +
+            'threshold is absolute and not converted between currencies: Stripe links coupons to ' +
+            'products, not prices, so there is nothing to size it against. Tune it to your pricing.)',
+          remediation: `${COUPON_REMEDIATION} Keep steep discounts on short-lived, single-use promotion codes instead.`,
           docsUrl: DOCS.coupons,
           affectedResourceId: coupon.id,
           affectedResourceType: 'coupon',
-        })
-      })
+        }),
+      ]
+    })
   },
 })
 
@@ -153,8 +191,8 @@ export const FOREVER_COUPON_STILL_VALID: Rule = defineRule({
             'a permanent revenue reduction. ' +
             blastRadius(coupon.appliesToProducts),
           remediation:
-            "Audit whether the forever discount is intentional. If not, delete the coupon or bound it " +
-            "(redeem_by / max_redemptions); prefer duration 'once' or 'repeating' for promotions.",
+            `If the forever discount is not intentional: ${COUPON_REMEDIATION} For future promotions, ` +
+            "create coupons with duration 'once' or 'repeating'.",
           docsUrl: DOCS.coupons,
           affectedResourceId: coupon.id,
           affectedResourceType: 'coupon',
@@ -162,5 +200,46 @@ export const FOREVER_COUPON_STILL_VALID: Rule = defineRule({
       ),
 })
 
+/**
+ * A valid coupon restricted (`applies_to.products`) to products that are all
+ * inactive, so it can discount nothing anyone can buy. A product the audit cannot see
+ * (it has no price in the prices list) is unknown, never assumed inactive.
+ */
+export const COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS: Rule = defineRule({
+  id: 'COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS',
+  name: 'Valid coupon restricted to inactive products',
+  severity: 'low',
+  category: 'pricing',
+  requires: ['coupons', 'prices'],
+  check: (snapshot) => {
+    const active = new Map<string, boolean>()
+    for (const price of snapshot.prices) active.set(price.product.id, price.product.active)
+    return (snapshot.coupons ?? [])
+      .filter((c) => c.valid && (c.appliesToProducts?.length ?? 0) > 0)
+      .filter((c) => (c.appliesToProducts ?? []).every((id) => active.get(id) === false))
+      .map((coupon) => {
+        const count = coupon.appliesToProducts?.length ?? 0
+        return buildFinding(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS, {
+          title: `Coupon ${coupon.name ?? coupon.id} only applies to inactive products`,
+          description:
+            `Coupon '${coupon.name ?? coupon.id}' is still valid, but it is restricted to ${count} ` +
+            `product${count === 1 ? '' : 's'} and ${count === 1 ? 'it is' : 'all of them are'} inactive. ` +
+            'It discounts nothing a customer can buy, so a promotion built on it gives no discount.',
+          remediation:
+            'Point the promotion at a coupon scoped to products you still sell (applies_to cannot be ' +
+            'edited after a coupon is created), or reactivate the product. If the coupon is retired, delete it.',
+          docsUrl: DOCS.coupons,
+          affectedResourceId: coupon.id,
+          affectedResourceType: 'coupon',
+        })
+      })
+  },
+})
+
 /** The coupon cluster (deep tier — skipped in base mode). */
-export const couponRules: Rule[] = [HIGH_PERCENT_COUPON, HIGH_AMOUNT_COUPON, FOREVER_COUPON_STILL_VALID]
+export const couponRules: Rule[] = [
+  HIGH_PERCENT_COUPON,
+  HIGH_AMOUNT_COUPON,
+  FOREVER_COUPON_STILL_VALID,
+  COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS,
+]

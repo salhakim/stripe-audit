@@ -18,10 +18,11 @@
  * contiguous text (the count is never split into a child tag) so they survive a
  * pre-JS scan. Pure: no key material, no network — the output carries no key.
  */
-import { describeFilter } from './result'
+import { describeDenied, describeFilter, scoreQualifier } from './result'
 import { escapeHtml, escapeAttr } from './escape'
 import type { AuditResult, BaselineDelta } from './result'
 import type { Category, Finding, Severity } from '../types'
+import { groupFindings, describeSample, type FindingGroup } from './group'
 
 const SEVERITY_ORDER: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info']
 const SEVERITY_LABEL: Record<Severity, string> = {
@@ -42,18 +43,22 @@ function distinctCategories(findings: readonly Finding[]): Category[] {
 }
 
 /** One finding card — data attributes drive filtering; the docs link has no static href. */
-function renderFindingCard(finding: Finding): string {
+function renderFindingCard(group: FindingGroup): string {
+  const finding = group.findings[0] as Finding
   const impact = finding.estimatedImpact
     ? `<p class="impact">Impact: ${escapeHtml(finding.estimatedImpact)}</p>`
     : ''
+  const sample = describeSample(group)
+  const affects = sample !== '' ? `<p class="affects">Affects ${group.count}: ${escapeHtml(sample)}</p>` : ''
   return [
     `<article class="finding sev-${finding.severity}" data-severity="${finding.severity}" data-category="${escapeAttr(finding.category)}">`,
-    `  <h3>${escapeHtml(finding.title)}</h3>`,
+    `  <h3>${escapeHtml(group.title)}</h3>`,
     `  <p class="meta"><span class="badge">${SEVERITY_LABEL[finding.severity]}</span> · ${escapeHtml(finding.category)} · rule ${escapeHtml(finding.ruleId)}</p>`,
     `  <p class="desc">${escapeHtml(finding.description)}</p>`,
+    affects,
     impact,
-    `  <p class="fix"><strong>Fix:</strong> ${escapeHtml(finding.remediation)}</p>`,
-    `  <p><a class="docs-link" data-docs="${escapeAttr(finding.docsUrl)}">Stripe docs &rarr;</a></p>`,
+    `  <p class="fix"><strong>Fix:</strong> ${escapeHtml(group.remediation)}</p>`,
+    `  <p><a class="docs-link" data-docs="${escapeAttr(group.docsUrl)}">Stripe docs &rarr;</a></p>`,
     `</article>`,
   ]
     .filter((line) => line !== '')
@@ -84,8 +89,17 @@ function renderCoverage(result: AuditResult): string {
       ].join('\n'),
     )
   }
+  if (result.denied) {
+    sections.push(
+      [
+        '<section class="coverage coverage-partial">',
+        `  <strong>⚠️ Coverage: PARTIAL</strong> — ${describeDenied(result, (r) => `<code>${escapeHtml(r)}</code>`)}`,
+        '</section>',
+      ].join('\n'),
+    )
+  }
   if (result.truncated.length === 0) {
-    if (!result.filter) {
+    if (!result.filter && !result.denied) {
       sections.push('<p class="coverage coverage-full">Full audit — every region scanned within limits.</p>')
     }
     return sections.join('\n')
@@ -107,13 +121,21 @@ function renderFindings(result: AuditResult): string {
   if (result.findings.length === 0) {
     return '<p class="empty">No active findings — your billing configuration looks healthy. 🎉</p>'
   }
+  // One card per rule: a rule that hit 200 prices is one card with a count, so it
+  // can't bury the other problems. JSON output keeps every finding.
+  const grouped = groupFindings(result.findings)
   const sections: string[] = []
   for (const severity of SEVERITY_ORDER) {
-    const inBand = result.findings.filter((f) => f.severity === severity)
+    const inBand = grouped.filter((g) => g.severity === severity)
     if (inBand.length === 0) continue
+    const findingCount = inBand.reduce((n, g) => n + g.count, 0)
+    const label =
+      findingCount === inBand.length
+        ? `${SEVERITY_LABEL[severity]} (${findingCount})`
+        : `${SEVERITY_LABEL[severity]} (${inBand.length} rules, ${findingCount} findings)`
     sections.push(
       `<section class="band band-${severity}">`,
-      `<h2>${SEVERITY_LABEL[severity]} (${inBand.length})</h2>`,
+      `<h2>${label}</h2>`,
       ...inBand.map(renderFindingCard),
       `</section>`,
     )
@@ -235,7 +257,7 @@ export function renderHtml(result: AuditResult): string {
 </head>
 <body>
 <header>
-  <div class="score grade-${summary.grade}">${summary.score} / 100 &middot; Grade ${summary.grade}${result.filter ? ' (filtered)' : ''}</div>
+  <div class="score grade-${summary.grade}">${summary.score} / 100 &middot; Grade ${summary.grade}${scoreQualifier(result)}</div>
   <p class="meta">Stripe API ${escapeHtml(result.stripeApiVersion)} &middot; account ${escapeHtml(result.accountMode)} &middot; ${escapeHtml(result.auditDate)}</p>
   <p class="meta">${summary.total} active findings &middot; rules run ${summary.rulesRun} &middot; passed ${summary.rulesPassed}</p>
 </header>

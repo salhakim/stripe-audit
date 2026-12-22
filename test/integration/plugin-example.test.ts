@@ -31,7 +31,7 @@ function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountS
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null },
+    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,

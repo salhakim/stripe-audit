@@ -24,8 +24,9 @@ function finding(overrides: Partial<Finding> = {}): Finding {
 /** A minimal AuditResult carrying only what writeBaseline reads (api version, score/grade, findings). */
 function auditResult(findings: Finding[], score = 90, grade: AuditResult['summary']['grade'] = 'A'): AuditResult {
   return {
+    schemaVersion: 1,
     version: '0.1.0',
-    stripeApiVersion: '2026-06-24.dahlia',
+    stripeApiVersion: '2026-12-16.endive',
     accountMode: 'test',
     auditDate: '2026-07-01T00:00:00.000Z',
     summary: {
@@ -120,7 +121,7 @@ describe('writeBaseline — shape + schema', () => {
     const result = auditResult([finding()], 90, 'A')
     const baseline = writeBaseline(result, '2026-07-01T00:00:00.000Z')
     expect(baseline).toEqual({
-      apiVersion: '2026-06-24.dahlia',
+      apiVersion: '2026-12-16.endive',
       createdAt: '2026-07-01T00:00:00.000Z',
       score: 90,
       grade: 'A',
@@ -250,12 +251,12 @@ describe('baselineSchema — rejects malformed input with a ZodError', () => {
   })
 
   it('throws ZodError on an old-shape baseline missing fingerprints', () => {
-    const oldShape = { apiVersion: '2026-06-24.dahlia', createdAt: '2026-07-01', score: 90, grade: 'A' }
+    const oldShape = { apiVersion: '2026-12-16.endive', createdAt: '2026-07-01', score: 90, grade: 'A' }
     expect(() => baselineSchema.parse(oldShape)).toThrow(ZodError)
   })
 
   it('parses a legacy baseline (no filter field) and a filtered one; rejects unknown tokens', () => {
-    const legacyShape = { apiVersion: '2026-06-24.dahlia', createdAt: '2026-07-01', score: 90, grade: 'A', fingerprints: [] }
+    const legacyShape = { apiVersion: '2026-12-16.endive', createdAt: '2026-07-01', score: 90, grade: 'A', fingerprints: [] }
     expect(() => baselineSchema.parse(legacyShape)).not.toThrow()
     expect(() => baselineSchema.parse({ ...legacyShape, filter: { severity: ['low'], category: ['billing'] } })).not.toThrow()
     expect(() => baselineSchema.parse({ ...legacyShape, filter: { severity: ['spicy'] } })).toThrow(ZodError)

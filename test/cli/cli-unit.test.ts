@@ -9,7 +9,7 @@ import { ALL_RULES } from '../../src/rules/index'
 import { DROPPED_RULES } from '../../src/rules/dropped'
 import { EXIT_CONFIG, EXIT_RUNTIME, EXIT_OK, EXIT_FINDINGS, DEFAULT_FAIL_ON } from '../../src/exit-codes'
 import type { StripeAccountSnapshot } from '../../src/types'
-import allIssues from '../fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+import allIssues from '../fixtures/snapshots/all-issues@2026-12-16.endive.json'
 
 /**
  * cli-coverage-001 (TIER 4 security) — the IN-PROCESS cli unit layer.
@@ -178,13 +178,17 @@ describe('formatRuleListJson (machine-readable registry — the docs-drift inter
     expect(parsed.dropped.some((d: { revisitCondition?: string }) => d.revisitCondition)).toBe(true)
   })
 
-  it('every dropped reason is backed by a cached doc or a verify-gate verdict', () => {
+  it('every dropped reason is backed by evidence a user can open', () => {
     // A drop reason is printed to users by --list-rules, so it carries the same
     // evidence burden as a finding. Generic "see the audit" strings are what let a
-    // false claim (TRIAL_WITHOUT_PAYMENT_COLLECTION) ship for a month.
+    // false claim (TRIAL_WITHOUT_PAYMENT_COLLECTION) ship for a month. The pointer
+    // must resolve for a user: a public Stripe page or a doc shipped in the package
+    // — never a path into the private docs cache, which does not ship.
     for (const d of DROPPED_RULES) {
-      expect(d.evidence).toMatch(/^(learnings\/stack-documentation\/|docs\/)/)
-      expect(d.evidence).toMatch(/\.md$/)
+      expect(d.evidence).toMatch(
+        /^(https:\/\/(docs|support)\.stripe\.com\/\S+|docs\/scopes-reference\.md)$/,
+      )
+      expect(d.evidence).not.toMatch(/learnings\//)
     }
   })
 
@@ -385,8 +389,8 @@ describe('runCli — registered-but-unwired honesty notices (stderr only, exit c
   // only --quiet / --only-failures remain honest "not implemented" notices. --deep
   // went LIVE — its retired no-op notice is asserted absent below.
   const cases: Array<{ name: string; args: string[]; match: RegExp }> = [
-    { name: '--quiet', args: ['--quiet'], match: /--quiet is not implemented/i },
-    { name: '--only-failures', args: ['--only-failures'], match: /--only-failures is not implemented/i },
+    { name: '--quiet', args: ['--quiet'], match: /--quiet is deprecated and does nothing/i },
+    { name: '--only-failures', args: ['--only-failures'], match: /--only-failures is deprecated and does nothing/i },
   ]
   for (const { name, args, match } of cases) {
     it(`${name} emits its notice on stderr while stdout stays a clean report`, async () => {
@@ -416,7 +420,7 @@ describe('runCli — registered-but-unwired honesty notices (stderr only, exit c
   it('no key + --deep routes the deep onboarding checklist through runCli (exit 2)', async () => {
     const r = await drive(['--deep'])
     expect(r.exitCode).toBe(EXIT_CONFIG)
-    expect(r.stderr).toContain('• Coupons: Read')
+    expect(r.stderr).toContain('• Coupons (coupon_read): Read')
     expect(r.stderr).toContain('stripe-audit --deep --key')
   })
 })
@@ -543,12 +547,32 @@ describe('runCli — live-fetch path (createStripeClient + fetchAccountSnapshot 
     const r = await drive(['--key', LIVE_KEY, '--deep', '--output', 'json'])
     // The missing-list line names ONLY the denied scopes (granted ones excluded);
     // the full grant checklist on the link line legitimately lists everything.
-    expect(r.stderr).toMatch(/deep scopes not granted on this key: Subscriptions, Event Destinations\./)
+    expect(r.stderr).toMatch(/deep scopes not granted on this key: Subscriptions, Webhook Endpoints\./)
     expect(r.stderr).toContain('https://dashboard.stripe.com/apikeys')
-    expect(r.stderr).toMatch(/provisional/i)
+    expect(r.stderr).toContain('Subscriptions (subscription_read)')
     expect(() => JSON.parse(r.stdout)).not.toThrow() // stdout stays a clean report
     expect(r.stdout + r.stderr).not.toContain(LIVE_KEY) // S1
     expect(r.stderr).not.toMatch(/(rk|sk)_(test|live)_[A-Za-z0-9]{6}/) // no key material at all
+  })
+
+  it('--deep: an endpoint Stripe did not serve (404 → unavailable) is not reported as a missing grant', async () => {
+    vi.spyOn(stripeClientModule, 'createStripeClient').mockReturnValue(
+      {} as unknown as ReturnType<typeof stripeClientModule.createStripeClient>,
+    )
+    const deepUnserved = {
+      ...DEMO,
+      auditScope: 'deep' as const,
+      scopeProbe: [
+        ...DEMO.scopeProbe,
+        { scope: 'subscriptions' as const, granted: true },
+        { scope: 'meters' as const, granted: true },
+        { scope: 'event_destinations' as const, granted: false, unavailable: true },
+        { scope: 'coupons' as const, granted: true },
+      ],
+    }
+    vi.spyOn(fetcherModule, 'fetchAccountSnapshot').mockResolvedValue(deepUnserved)
+    const r = await drive(['--key', LIVE_KEY, '--deep', '--output', 'json'])
+    expect(r.stderr).not.toContain('deep scopes not granted')
   })
 
   it('--deep with every deep scope granted emits NO missing-scope notice', async () => {
@@ -596,5 +620,61 @@ describe('import safety (Elevation 2 — locks the require.main guard against re
     expect(out.join('')).toBe('')
     expect(err.join('')).toBe('')
     expect(process.exitCode).toBe(prevExit)
+  })
+})
+
+describe('ruleOptions — the config key findings tell users to set', () => {
+  const run = (ruleOptions?: Record<string, Record<string, unknown>>) =>
+    cli.runAudit(DEMO, {}, { cwd: process.cwd(), source: 'none', plugins: [], settings: { ruleOptions } } as never)
+  const ids = (r: ReturnType<typeof run>) => r.findings.map((f) => f.ruleId)
+
+  it('reaches the rule through the CLI spine', () => {
+    expect(ids(run())).toContain('WEBHOOK_TOO_MANY_ENDPOINTS')
+    expect(ids(run({ WEBHOOK_TOO_MANY_ENDPOINTS: { threshold: 50 } }))).not.toContain('WEBHOOK_TOO_MANY_ENDPOINTS')
+  })
+  it('names an unknown rule id on stderr instead of ignoring it silently', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    run({ WEBHOOK_TOO_MANY: { threshold: 1 } })
+    expect(write).toHaveBeenCalledWith(expect.stringContaining('unknown rule id: WEBHOOK_TOO_MANY'))
+    write.mockRestore()
+  })
+})
+
+describe('runCli — a key the account refuses', () => {
+  const base = ['account', 'webhook_endpoints', 'prices', 'billing_portal', 'tax'] as const
+  const withRefused = async (refused: readonly string[], output = 'json') => {
+    vi.spyOn(stripeClientModule, 'createStripeClient').mockReturnValue(
+      {} as unknown as ReturnType<typeof stripeClientModule.createStripeClient>,
+    )
+    vi.spyOn(fetcherModule, 'fetchAccountSnapshot').mockResolvedValue({
+      ...DEMO,
+      scopeProbe: base.map((scope) => ({ scope, granted: !refused.includes(scope) })),
+    })
+    return drive(['--key', LIVE_KEY, '--output', output, '--fail-on', 'none'])
+  }
+
+  it('exits 3 with no report when every region was refused (never a 100/A)', async () => {
+    const r = await withRefused(base)
+    expect(r.exitCode).toBe(EXIT_RUNTIME)
+    expect(r.stdout).toBe('')
+    expect(r.stderr).toContain('nothing was audited')
+    expect(r.stdout + r.stderr).not.toContain(LIVE_KEY)
+  })
+
+  it('lists the refused regions in JSON, and omits the key on a full audit', async () => {
+    expect(JSON.parse((await withRefused(['tax'])).stdout).denied).toEqual(['tax'])
+    expect(JSON.parse((await withRefused([])).stdout)).not.toHaveProperty('denied')
+  })
+
+  it.each(['console', 'markdown', 'html'])('%s marks the grade partial and never says full', async (output) => {
+    const { stdout } = await withRefused(['tax'], output)
+    expect(stdout).toContain('PARTIAL')
+    expect(stdout).toContain('(partial)')
+    expect(stdout).toMatch(/5 rules were skipped/)
+    expect(stdout).not.toMatch(/Full audit|Coverage: full/)
+  })
+
+  it('badge marks the grade partial', async () => {
+    expect((await withRefused(['tax'], 'badge')).stdout).toContain('(partial)')
   })
 })

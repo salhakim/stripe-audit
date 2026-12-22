@@ -75,8 +75,15 @@ on.
 `stripe-audit` is **stateless** — it never hosts your baseline. The baseline file
 is **user-owned**: it lives in **your own git repo**, committed alongside your
 code, and `stripe-audit` only reads and writes it. There is no server, no account,
-no hidden state. If you delete the file, the gate simply has nothing to compare
-against until you write a new one.
+no hidden state. If you delete the file, a run with `--baseline` fails with exit
+`2` (configuration error) until you write a new one, so a missing baseline can
+never pass silently.
+
+A baseline also records the `--severity` / `--category` filter it was captured
+under. Checking it with a different filter exits `2` ("baseline scope
+mismatch"): comparing across scopes would report findings outside the filter as
+resolved or new. Regenerate the baseline at the new scope with
+`--write-baseline`.
 
 Commit the baseline so every contributor and every CI run compares against the
 same reference.
@@ -89,7 +96,7 @@ The workflow is two phases — a one-time capture, then a check on every run.
 intentional cleanup), and commit it:
 
 ```bash
-stripe-audit --key "$STRIPE_RESTRICTED_KEY" --write-baseline .stripe-audit-baseline.json
+STRIPE_SECRET_KEY=rk_live_… stripe-audit --write-baseline .stripe-audit-baseline.json
 git add .stripe-audit-baseline.json
 git commit -m "chore: capture stripe-audit baseline"
 ```
@@ -98,7 +105,7 @@ git commit -m "chore: capture stripe-audit baseline"
 
 ```bash
 # exits 1 (fails the job) iff a NEW finding appeared vs the committed baseline
-stripe-audit --key "$STRIPE_RESTRICTED_KEY" --baseline .stripe-audit-baseline.json
+stripe-audit --baseline .stripe-audit-baseline.json   # key from STRIPE_SECRET_KEY
 ```
 
 When you intentionally accept a new state (you fixed something, or you've decided

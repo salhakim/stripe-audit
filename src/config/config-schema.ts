@@ -76,6 +76,11 @@ const settingsShape = {
   severity: z.array(z.enum(SEVERITY_VALUES)).min(1).optional(),
   /** Mirrors `--category` (E1a: an empty list is rejected — it would select no rules). */
   category: z.array(z.enum(CATEGORY_VALUES)).min(1).optional(),
+  /**
+   * Per-rule options keyed by effective rule id, passed to that rule's `check()`.
+   * Values stay open because plugin rules define their own option names.
+   */
+  ruleOptions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
   /** Per-list item cap; `1..LIST_ITEMS_CEILING` (one below the SDK autopage ceiling so `cap+1` stays legal). */
   maxListItems: z.number().int().min(1).max(LIST_ITEMS_CEILING).default(MAX_LIST_ITEMS),
   /** Per-request timeout in ms; `1..600_000`. */

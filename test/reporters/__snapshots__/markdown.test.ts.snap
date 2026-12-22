@@ -5,54 +5,42 @@ exports[`renderMarkdown — GitHub-flavored report > matches the committed snaps
 
 **Score: 0 / 100 — Grade F**
 
-Stripe API \`2026-06-24.dahlia\` · account \`live\` · 2026-06-24T00:00:00.000Z
+Stripe API \`2026-12-16.endive\` · account \`live\` · 2026-06-24T00:00:00.000Z
 
 ## Summary
 
 | Severity | Count |
 | --- | --- |
-| 🔴 Critical | 1 |
-| 🟠 High | 8 |
-| 🟡 Medium | 15 |
-| 🔵 Low | 6 |
-| ⚪ Info | 2 |
-| **Total** | **32** |
+| 🔴 Critical | 0 |
+| 🟠 High | 7 |
+| 🟡 Medium | 13 |
+| 🔵 Low | 10 |
+| ⚪ Info | 0 |
+| **Total** | **30** |
 
-_Rules run: 35 · passed: 4 · suppressed: 0_
+_Rules run: 36 · passed: 7 · suppressed: 0_
 
 _Full audit — every region scanned within limits._
 
 ## Findings
 
-### 🔴 Critical (1)
-
-#### Webhook endpoint subscribes to all events (*)
-
-Enabled endpoint https://star.example.com/hook subscribes to all event types (\`*\`). A blanket subscription hides which revenue-critical events are actually consumed, so a silently dropped \`invoice.payment_failed\` looks identical to an event you never wanted.
-
-_Impact: Masked delivery failures of billing events can silently leak recurring revenue._
-
-**Fix:** Subscribe each endpoint to the explicit list of events it handles. Reserve \`*\` for debugging, never production billing.
-
-[Stripe docs](https://docs.stripe.com/webhooks) · rule \`WEBHOOK_SELECT_ALL\`
-
-### 🟠 High (8)
+### 🟠 High (7)
 
 #### Webhook endpoint is disabled
 
-Endpoint https://a.example.com/h is disabled, so every event it subscribes to is currently dropped. Stripe disables endpoints automatically after repeated delivery failures.
+Endpoint https://a.example.com/h is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing.
 
 **Fix:** Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.
 
-[Stripe docs](https://docs.stripe.com/webhooks/best-practices) · rule \`WEBHOOK_ENDPOINT_DISABLED\`
+[Stripe docs](https://docs.stripe.com/events/manage-webhook-endpoints) · rule \`WEBHOOK_ENDPOINT_DISABLED\`
 
 #### Insecure (non-HTTPS) webhook URL
 
-Endpoint http://insecure.example.com/hook uses a non-HTTPS scheme on a live account. Event payloads (including signing material) travel unencrypted and can be intercepted or tampered with.
+Endpoint http://insecure.example.com/hook uses a non-HTTPS scheme while the audit key is live. Stripe requires HTTPS for live-mode endpoints, so this endpoint cannot receive live events, and any payload sent over plain HTTP could be read or altered in transit.
 
-**Fix:** Serve the receiver over HTTPS and update the endpoint URL to an \`https://\` origin.
+**Fix:** Serve the receiver over HTTPS with a valid certificate and update the endpoint URL to an \`https://\` origin.
 
-[Stripe docs](https://docs.stripe.com/webhooks/best-practices) · rule \`WEBHOOK_INSECURE_URL\`
+[Stripe docs](https://docs.stripe.com/webhooks) · rule \`WEBHOOK_INSECURE_URL\`
 
 #### Test/local webhook endpoint on a live account
 
@@ -60,7 +48,7 @@ Endpoint https://localhost:4000/hook targets a local or tunnel host (e.g. localh
 
 **Fix:** Point live endpoints at a production HTTPS origin. Use test-mode keys and local tunnels for development, never the live account.
 
-[Stripe docs](https://docs.stripe.com/webhooks/best-practices) · rule \`WEBHOOK_TEST_ENDPOINT_IN_LIVE\`
+[Stripe docs](https://docs.stripe.com/webhooks) · rule \`WEBHOOK_TEST_ENDPOINT_IN_LIVE\`
 
 #### Customer portal does not allow payment method updates
 
@@ -69,16 +57,6 @@ The default portal disables payment-method updates, so customers with an expirin
 **Fix:** Enable "Customer can update their payment methods" on the default portal configuration.
 
 [Stripe docs](https://docs.stripe.com/customer-management) · rule \`PORTAL_PAYMENT_UPDATE_DISABLED\`
-
-#### Active product has no active price
-
-Product prodC (prodC) is active but every one of its prices is inactive. The product cannot be purchased — any checkout or payment link for it fails.
-
-_Impact: An active, unsellable product silently blocks every purchase attempt for it._
-
-**Fix:** Activate a price for the product, or archive the product if it is no longer sold.
-
-[Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`ALL_PRICES_INACTIVE\`
 
 #### Live-mode key is seeing test data
 
@@ -106,15 +84,15 @@ Stripe reports outstanding account requirements (currently due: business_profile
 
 [Stripe docs](https://docs.stripe.com/api/accounts) · rule \`ACCOUNT_REQUIREMENTS_DUE\`
 
-### 🟡 Medium (15)
+### 🟡 Medium (13)
 
-#### Unusually many enabled webhook endpoints (12)
+#### Webhook endpoint subscribes to all events (*)
 
-12 enabled webhook endpoints exceed the advisory threshold of 10. A sprawl of endpoints is hard to keep version-consistent and is often a sign of stale test/integration endpoints left in place.
+Enabled endpoint https://star.example.com/hook subscribes to all event types (\`*\`). Stripe recommends against this: every event on the account is sent to your server, which puts undue load on it, and the subscription no longer documents which events your handler depends on.
 
-**Fix:** Audit the endpoint list and remove any that are no longer needed. Set \`options.threshold\` to tune this advisory for your integration.
+**Fix:** Subscribe the endpoint to the explicit list of events it handles. Reserve \`*\` for debugging.
 
-[Stripe docs](https://docs.stripe.com/api/webhook_endpoints) · rule \`WEBHOOK_TOO_MANY_ENDPOINTS\`
+[Stripe docs](https://docs.stripe.com/webhooks) · rule \`WEBHOOK_SELECT_ALL\`
 
 #### Duplicate webhook endpoint URL
 
@@ -124,13 +102,13 @@ Stripe reports outstanding account requirements (currently due: business_profile
 
 [Stripe docs](https://docs.stripe.com/api/webhook_endpoints) · rule \`WEBHOOK_DUPLICATE_URL\`
 
-#### Webhook endpoint pinned to an outdated API version
+#### Webhook endpoint pinned 4 major API versions behind
 
-Endpoint https://old.example.com/hook is pinned to API version 2024-09-30.acacia, older than the latest Stripe release the audit knows (2026-06-24.dahlia). Pinned endpoints receive event shapes from an older release, which drift from newer integration code.
+Endpoint https://old.example.com/hook is pinned to API version 2024-09-30.acacia, 4 major releases behind the latest the audit knows (2026-12-16.endive). Each major can contain breaking changes, so the event shapes it receives drift from newer integration code.
 
-**Fix:** Upgrade the endpoint to the latest API version after confirming your handler tolerates the newer event shapes, or intentionally re-pin it.
+**Fix:** An existing endpoint's API version cannot be changed. Create a second endpoint at the new version, run both in parallel while you confirm your handler, then disable the old one. Or move to thin events, which are not versioned.
 
-[Stripe docs](https://docs.stripe.com/upgrades) · rule \`WEBHOOK_API_VERSION_MISMATCH\`
+[Stripe docs](https://docs.stripe.com/webhooks/versioning) · rule \`WEBHOOK_API_VERSION_MISMATCH\`
 
 #### Customer portal does not offer self-serve cancellation
 
@@ -158,11 +136,19 @@ The default portal disables customer-detail updates (email, address, tax ID), so
 
 #### Portal plan changes apply no proration
 
-The default portal allows subscription updates but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.
+The default portal lets customers change their subscription (price, quantity) but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.
 
 **Fix:** Set the portal's subscription-update proration behavior to 'create_prorations' (or 'always_invoice') so upgrades are billed correctly.
 
 [Stripe docs](https://docs.stripe.com/customer-management) · rule \`PORTAL_PRORATION_NONE_ON_UPDATE\`
+
+#### Active product has no active price
+
+Product prodC (prodC) is active but every one of its prices is inactive, so it cannot be bought by price ID: Stripe does not let an inactive price be added to new invoices or subscriptions. If your integration creates prices inline with \`price_data\`, this is expected, because Stripe marks inline prices inactive.
+
+**Fix:** If customers should buy this product by price ID, activate a price for it. If it is no longer sold, archive the product. If you price it inline with \`price_data\`, suppress this rule.
+
+[Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`ALL_PRICES_INACTIVE\`
 
 #### Active price is set to zero
 
@@ -172,30 +158,6 @@ Price priceB1 is active with a unit amount of 0 USD. If this is not an intention
 
 [Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`PRICE_ZERO_AMOUNT\`
 
-#### Product default price missing or inactive
-
-Product prodA (prodA) has no default price set. Stripe requires the default price to be an active price; payment links and Checkout that rely on it will misbehave.
-
-**Fix:** Set the product default price to an active price.
-
-[Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`DEFAULT_PRICE_MISSING_OR_INACTIVE\`
-
-#### Product default price missing or inactive
-
-Product prodC (prodC) points at inactive price priceC1. Stripe requires the default price to be an active price; payment links and Checkout that rely on it will misbehave.
-
-**Fix:** Set the product default price to an active price.
-
-[Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`DEFAULT_PRICE_MISSING_OR_INACTIVE\`
-
-#### Active price has unspecified tax behavior
-
-Price priceA1 is active with tax_behavior unspecified. Stripe cannot tell whether the amount is tax-inclusive or exclusive, risking incorrect tax on every charge.
-
-**Fix:** Set the price's tax_behavior to 'inclusive' or 'exclusive'.
-
-[Stripe docs](https://docs.stripe.com/tax) · rule \`PRICE_TAX_BEHAVIOR_UNSPECIFIED\`
-
 #### Customer-chosen price has no minimum
 
 Price priceD1 lets the customer choose the amount (custom_unit_amount) but sets no minimum. Customers can pay arbitrarily little — including effectively nothing.
@@ -204,21 +166,21 @@ Price priceD1 lets the customer choose the amount (custom_unit_amount) but sets 
 
 [Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`CUSTOM_UNIT_AMOUNT_NO_MINIMUM\`
 
-#### No default tax behavior configured
+#### Stripe Tax is not ready to calculate tax
 
-Stripe Tax is set up but has no default tax behavior (inclusive/exclusive). Prices without an explicit tax behavior fall back to ambiguous handling.
+Stripe Tax status is pending: required settings such as your head office address are missing, so Stripe cannot calculate tax. If you owe tax on these sales and nothing else calculates it, the liability builds up unnoticed.
 
-**Fix:** Set a default tax behavior ('inclusive' or 'exclusive') in your Stripe Tax settings.
-
-[Stripe docs](https://docs.stripe.com/tax/set-up) · rule \`DEFAULT_TAX_BEHAVIOR_UNSET\`
-
-#### Stripe Tax onboarding is incomplete
-
-Stripe Tax status is pending — onboarding (origin address, default tax code) is unfinished, so automatic tax is not fully active.
-
-**Fix:** Finish Stripe Tax onboarding (origin address + default product tax code) to move status to active.
+**Fix:** Add your head office address (and a preset product tax code) in Settings → Tax to move the status to active. If you handle tax outside Stripe, suppress this rule.
 
 [Stripe docs](https://docs.stripe.com/tax/set-up) · rule \`TAX_SETTINGS_PENDING\`
+
+#### US head office address cannot be used to calculate tax
+
+The Stripe Tax head office is in the US but has only a country and state (CA). Stripe supports a full address or a country and postal code; with only a country and state it can't calculate tax for US customers, even when the settings report status active.
+
+**Fix:** Add at least the postal code to the head office address (Settings → Tax, or head_office[address][postal_code] on the Tax Settings API). A full street address gives the most precise result.
+
+[Stripe docs](https://docs.stripe.com/tax/settings-api) · rule \`TAX_HEAD_OFFICE_INCOMPLETE\`
 
 #### No statement descriptor configured
 
@@ -228,7 +190,15 @@ No statement descriptor is set, so charges may appear on customer card statement
 
 [Stripe docs](https://docs.stripe.com/api/accounts) · rule \`STATEMENT_DESCRIPTOR_MISSING\`
 
-### 🔵 Low (6)
+### 🔵 Low (9 rules, 10 findings)
+
+#### Unusually many enabled webhook endpoints (12)
+
+12 enabled webhook endpoints exceed the advisory threshold of 10. A sprawl of endpoints is hard to keep version-consistent and is often a sign of stale test/integration endpoints left in place.
+
+**Fix:** Audit the endpoint list and remove any that are no longer needed. To tune this advisory, set \`ruleOptions.WEBHOOK_TOO_MANY_ENDPOINTS.threshold\` in your stripe-audit config.
+
+[Stripe docs](https://docs.stripe.com/api/webhook_endpoints) · rule \`WEBHOOK_TOO_MANY_ENDPOINTS\`
 
 #### Customer portal hosted login page is disabled
 
@@ -238,6 +208,14 @@ The default portal has the hosted login page off, so there is no shareable self-
 
 [Stripe docs](https://docs.stripe.com/customer-management) · rule \`PORTAL_LOGIN_PAGE_DISABLED\`
 
+#### Customer portal shows no link back to your site
+
+The default portal configuration has no default return URL, so the portal doesn't show the "Return to" link. Customers who finish in the portal have no way back to your site, unless every portal session you create passes its own return_url.
+
+**Fix:** Set a default redirect link on the default portal configuration (Settings → Billing → Customer portal), or pass return_url whenever you create a portal session.
+
+[Stripe docs](https://docs.stripe.com/customer-management/integrate-customer-portal) · rule \`PORTAL_NO_RETURN_URL\`
+
 #### Active recurring price has no lookup key
 
 Price priceA1 is active and recurring but has no lookup_key. Referencing prices by raw id is brittle — a lookup_key lets you swap the underlying price without a code change.
@@ -246,11 +224,21 @@ Price priceA1 is active and recurring but has no lookup_key. Referencing prices 
 
 [Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`PRICE_NO_LOOKUP_KEY\`
 
+#### Product default price is inactive — 2 products
+
+Product prodA (prodA) has default price priceA3, which is inactive. Stripe requires a product's default price to be active, and anything that reads default_price (a pricing page, for example) gets a price that cannot be added to new invoices or subscriptions.
+
+_Affects 2: prodA, prodC._
+
+**Fix:** Set the product default price to one of its active prices, or archive the product if it is no longer sold.
+
+[Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`DEFAULT_PRICE_MISSING_OR_INACTIVE\`
+
 #### Multiple active prices for the same product and cadence
 
-Product prodA has more than one active price for the same currency, billing cadence, and amount shape. Stripe's convention is exactly one canonical active price per cadence; duplicates make "the price" ambiguous.
+Product prodA has more than one active price with the same currency, billing cadence, and amount. Stripe allows this, but identical active prices make it unclear which one new customers should get, and code that looks a price up by product can pick either.
 
-**Fix:** Archive the redundant prices, keeping one canonical active price per currency/cadence/amount (grandfathered prices aside).
+**Fix:** If the duplicates are not intentional, archive the extras and give the one you keep a lookup_key. Keep any you still need for existing subscribers active.
 
 [Stripe docs](https://docs.stripe.com/products-prices/manage-prices) · rule \`MULTIPLE_ACTIVE_PRICES_PER_PRODUCT\`
 
@@ -278,34 +266,20 @@ No default account tax IDs are set, so your business tax registration number doe
 
 [Stripe docs](https://docs.stripe.com/api/accounts) · rule \`DEFAULT_ACCOUNT_TAX_IDS_MISSING\`
 
-### ⚪ Info (2)
-
-#### v2 event destinations were not audited
-
-This audit covers classic /v1/webhook_endpoints only. If you also use v2 event destinations ("thin events"), they are not included in this report.
-
-**Fix:** Review v2 event destinations separately in the Stripe Dashboard if your integration uses them.
-
-[Stripe docs](https://docs.stripe.com/event-destinations) · rule \`EVENT_DESTINATIONS_NOT_AUDITED\`
-
-#### Restricted key did not grant every read scope
-
-The audit key could not read: tax. Rules over those regions were skipped, so this audit is partial. (This is expected if you intentionally scoped the key narrower than the audit's 6 read regions.)
-
-**Fix:** Grant the key read access to tax for a complete audit, or accept the reduced coverage.
-
-[Stripe docs](https://docs.stripe.com/keys#create-restricted-api-secret-key) · rule \`RESTRICTED_KEY_PERMISSION_PROBE\`
-
 ## Skipped rules
 
 - \`BILLING_MODE_NOT_MIGRATED\` — requires-deep
 - \`TRIAL_WITHOUT_PAYMENT_COLLECTION\` — requires-deep
 - \`SUBSCRIPTIONS_PAST_DUE_ACCUMULATING\` — requires-deep
 - \`SUBSCRIPTION_COLLECTION_PAUSED\` — requires-deep
+- \`SUBSCRIPTIONS_PAUSED\` — requires-deep
+- \`SUBSCRIPTION_INVOICE_FINALIZATION_FAILED\` — requires-deep
+- \`PAUSE_ON_FAILURE_WILL_CANCEL\` — requires-deep
 - \`METER_ERROR_NOT_MONITORED\` — requires-deep
 - \`HIGH_PERCENT_COUPON\` — requires-deep
 - \`HIGH_AMOUNT_COUPON\` — requires-deep
 - \`FOREVER_COUPON_STILL_VALID\` — requires-deep
+- \`COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS\` — requires-deep
 
 ## Suppressed (0)
 

@@ -28,8 +28,9 @@ function summaryWith(counts: Partial<Record<Severity, number>>): AuditSummary {
 /** A minimal AuditResult carrying only what the badge reads (its summary). */
 function resultWith(summary: AuditSummary): AuditResult {
   return {
+    schemaVersion: 1,
     version: '0.2.0',
-    stripeApiVersion: '2026-06-24.dahlia',
+    stripeApiVersion: '2026-12-16.endive',
     accountMode: 'test',
     auditDate: '2026-06-24T00:00:00.000Z',
     summary,

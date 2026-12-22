@@ -46,8 +46,9 @@ const HOSTILE_FINDING: Finding = {
 /** A minimal AuditResult wrapping the single hostile finding (reporters only read fields). */
 function hostileResult(): AuditResult {
   return {
+    schemaVersion: 1,
     version: '0.1.0',
-    stripeApiVersion: '2026-06-24.dahlia',
+    stripeApiVersion: '2026-12-16.endive',
     accountMode: 'live',
     auditDate: '2026-06-24T00:00:00.000Z',
     summary: {

@@ -146,3 +146,10 @@ export { defineRule } from './define-rule'
  */
 export { resolveRules, RuleResolutionError, CONFIG_USAGE_EXIT } from './config/resolve-rules'
 export type { PluginRuleSet, ResolveRulesConfig } from './config/resolve-rules'
+
+/**
+ * The `--output json` report contract: a zod schema to validate a report at
+ * runtime, its version, and the generated JSON Schema (also shipped as
+ * `schemas/report.schema.json`). `schemaVersion` bumps only on a breaking change.
+ */
+export { AuditResultSchema, REPORT_SCHEMA_VERSION, reportJsonSchema } from './report/result-schema'

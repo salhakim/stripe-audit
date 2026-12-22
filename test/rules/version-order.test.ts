@@ -11,11 +11,12 @@ import {
 const ACACIA = '2024-09-30.acacia'
 const BASIL = '2025-03-31.basil'
 const DAHLIA = '2026-06-24.dahlia'
+const ENDIVE = '2026-12-16.endive'
 
 describe('MAJOR_RELEASES', () => {
   it('is ordered oldest → newest with the pinned ceiling last', () => {
-    expect(MAJOR_RELEASES.map((r) => r.codename)).toEqual(['acacia', 'basil', 'clover', 'dahlia'])
-    expect(CEILING_CODENAME).toBe('dahlia')
+    expect(MAJOR_RELEASES.map((r) => r.codename)).toEqual(['acacia', 'basil', 'clover', 'dahlia', 'endive'])
+    expect(CEILING_CODENAME).toBe('endive')
   })
 })
 
@@ -117,6 +118,8 @@ describe('majorsBehind', () => {
     expect(majorsBehind(BASIL, DAHLIA)).toBe(2)
     expect(majorsBehind('2025-09-01.clover', DAHLIA)).toBe(1)
     expect(majorsBehind(DAHLIA, DAHLIA)).toBe(0)
+    expect(majorsBehind(DAHLIA, ENDIVE)).toBe(1)
+    expect(majorsBehind('2026-09-30.endive', ENDIVE)).toBe(0)
   })
 
   it('clamps to 0 for a version newer than the ceiling', () => {

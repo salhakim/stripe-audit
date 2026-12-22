@@ -1,6 +1,6 @@
 {
   "name": "stripe-audit",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A read-only Stripe billing audit & lint CLI — scans a Stripe account and reports revenue-losing misconfigurations as severity-ranked findings.",
   "keywords": [
     "stripe",
@@ -58,7 +58,8 @@
     "LICENSE",
     "SECURITY.md",
     "CHANGELOG.md",
-    "COVERAGE.md",
+    "llms.txt",
+    "llms-full.txt",
     "docs",
     "examples",
     "schemas"
@@ -74,7 +75,8 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:integration": "STRIPE_MOCK=require vitest run test/fetcher.test.ts",
-    "check:docs": "node scripts/check-docs-drift.mjs",
+    "check:docs": "node scripts/check-docs-drift.mjs && node scripts/gen-rule-docs.mjs --check",
+    "docs:rules": "node scripts/gen-rule-docs.mjs",
     "check:bytes": "node scripts/check-text-integrity.mjs",
     "stripe-mock:up": "docker compose up -d --wait stripe-mock",
     "stripe-mock:down": "docker compose down",
@@ -89,10 +91,11 @@
     "prepare": "husky || exit 0"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "chalk": "^4.1.2",
     "cli-table3": "^0.6.5",
     "commander": "^14.0.0",
-    "stripe": "^22.3.0",
+    "stripe": "^23.4.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {

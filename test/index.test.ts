@@ -8,7 +8,7 @@ describe('package metadata', () => {
   })
 
   it('pins the Stripe API version (re-exported from the single source)', () => {
-    expect(STRIPE_API_VERSION).toBe('2026-06-24.dahlia')
+    expect(STRIPE_API_VERSION).toBe('2026-12-16.endive')
     expect(STRIPE_API_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.[a-z]+$/)
   })
 

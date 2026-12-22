@@ -17,19 +17,14 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { Command } from 'commander'
+import { Command, Option } from 'commander'
 import { ZodError } from 'zod'
 import { VERSION, STRIPE_API_VERSION } from './index'
 import { runRules, isDeepRule, type RuleFilter } from './engine'
 import { compareBaseline, sameFilterScope, writeBaseline, type Baseline } from './baseline'
 import { baselineSchema } from './baseline-schema'
 import { resolveRules, RuleResolutionError } from './config/resolve-rules'
-import {
-  loadConfig,
-  coreOnlyConfig,
-  ConfigError,
-  type LoadedConfig,
-} from './config/load-config'
+import { loadConfig, coreOnlyConfig, ConfigError, type LoadedConfig } from './config/load-config'
 import { ALL_RULES } from './rules/index'
 import { DROPPED_RULES } from './rules/dropped'
 import { buildAuditResult, describeFilter, type AuditResult } from './report/result'
@@ -47,16 +42,23 @@ import {
 } from './exit-codes'
 import { applyIgnore, findUnusedSuppressions, loadIgnoreFile } from './suppress'
 import { renderOnboardingPanel } from './onboarding'
-import { buildDeepRestrictedKeyLink, DEEP_SCOPE_PARAMS, type DeepScopeId } from './deep-link'
+import {
+  describePermission,
+  buildDeepRestrictedKeyLink,
+  DEEP_SCOPE_PARAMS,
+  type DeepScopeId,
+} from './deep-link'
 import { coachKeyPrefix } from './coaching'
-import { translateStripeError } from './errors'
+import { nothingReadableMessage, translateStripeError } from './errors'
 import { createStripeClient } from './stripe-client'
 import { fetchAccountSnapshot } from './fetcher'
 import type { Rule, Severity, Category, StripeAccountSnapshot } from './types'
 import { SEVERITIES as TYPE_SEVERITIES } from './types'
 // The bundled demo snapshot — the all-issues sample from the fixture library,
 // embedded into the build so `--demo` needs no files at runtime.
-import allIssuesFixture from '../test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+import allIssuesFixture from '../test/fixtures/snapshots/all-issues@2026-12-16.endive.json'
+import { runMcpServer, type McpDeps, type RuleList } from './mcp'
+import { explainRule, findRule, formatDropped, formatExplanation } from './rules/explain'
 
 /** The committed sample account `--demo` audits. */
 const DEMO_SNAPSHOT = allIssuesFixture as unknown as StripeAccountSnapshot
@@ -84,6 +86,8 @@ export interface CliOptions {
   demo?: boolean
   deep?: boolean
   listRules?: boolean
+  /** `--explain <RULE>`: describe one rule and exit (keyless). */
+  explain?: string
   // --quiet / --only-failures remain registered-but-unwired (output-suppression is
   // deferred to a future release); runCli emits an honest "not implemented" notice for them.
   quiet?: boolean
@@ -187,12 +191,11 @@ export function formatRuleList(rules: readonly Rule[] = ALL_RULES): string {
 export function formatRuleListJson(rules: readonly Rule[] = ALL_RULES): string {
   return JSON.stringify(
     {
-      active: rules.map((r) => ({
-        id: r.id,
-        scope: isDeepRule(r) ? 'deep' : 'base',
-        category: r.category,
-        severity: r.severity,
-      })),
+      // id/scope/category/severity first (the original shape), then the catalog.
+      active: rules.map((r) => {
+        const { id, scope, category, severity, ...rest } = explainRule(r)
+        return { id, scope, category, severity, ...rest }
+      }),
       dropped: DROPPED_RULES.map((d) => ({
         id: d.id,
         category: d.category,
@@ -228,7 +231,14 @@ export function runAudit(
   // fetch stage: `snapshot` is the bundled demo fixture on the keyless path; the
   // live fetch is wired in the CLI driver (runCli).
   const filter = buildRuleFilter(opts)
-  const run = runRules(snapshot, rules, filter)
+  const ruleOptions = config.settings?.ruleOptions
+  // An unknown id would otherwise be a silent no-op. Advisory, like unmatched ignores.
+  for (const id of Object.keys(ruleOptions ?? {})) {
+    if (!rules.some((rule) => rule.id === id)) {
+      process.stderr.write(`stripe-audit: ruleOptions names an unknown rule id: ${id}\n`)
+    }
+  }
+  const run = runRules(snapshot, rules, filter, ruleOptions)
   // applySuppressions stage: .stripeauditignore (from the resolved cwd) +
   // --ignore patterns feed one Suppression[]; the pure applyIgnore partitions.
   const ignoreLines = [...loadIgnoreFile(config.cwd), ...(opts.ignore ?? [])]
@@ -236,9 +246,7 @@ export function runAudit(
   // An unknown/unmatched ignore pattern is info-level only — surfaced on stderr so
   // it never pollutes JSON stdout, and it NEVER changes the exit code.
   for (const pattern of unmatched) {
-    process.stderr.write(
-      `stripe-audit: unknown rule id or unmatched ignore pattern: ${pattern}\n`,
-    )
+    process.stderr.write(`stripe-audit: unknown rule id or unmatched ignore pattern: ${pattern}\n`)
   }
   // --report-unused-suppressions: opt-in advisory listing every declared
   // suppression that suppressed nothing this run (stale/dead entries). Reporting-only
@@ -310,7 +318,9 @@ function writeBaselineFile(result: AuditResult, arg: string | boolean): number {
     return EXIT_CONFIG
   }
   // Confirmation on stderr so stdout stays a clean, parseable report.
-  process.stderr.write(`stripe-audit: wrote baseline: ${arg} (${baseline.fingerprints.length} fingerprints)\n`)
+  process.stderr.write(
+    `stripe-audit: wrote baseline: ${arg} (${baseline.fingerprints.length} fingerprints)\n`,
+  )
   return EXIT_OK
 }
 
@@ -327,6 +337,15 @@ export function decideExit(result: AuditResult, opts: CliOptions, failOn: FailOn
     return result.baseline.regression ? EXIT_FINDINGS : EXIT_OK
   }
   return exitCodeForFindings(result.findings, failOn)
+}
+
+/** The CLI spine, as the MCP server consumes it (`stripe-audit mcp`). */
+export function mcpDeps(): McpDeps {
+  return {
+    runAudit: (snapshot, opts) => runAudit(snapshot, { ...opts, output: 'json' }),
+    demoSnapshot: DEMO_SNAPSHOT,
+    ruleList: () => JSON.parse(formatRuleListJson()) as RuleList,
+  }
 }
 
 /** Run the keyless demo audit and render it in `format`. */
@@ -508,6 +527,33 @@ async function runCli(flags: CliOptions): Promise<void> {
     process.stdout.write((format === 'json' ? formatRuleListJson() : formatRuleList()) + '\n')
     return
   }
+
+  // --explain <RULE>: keyless, like --list-rules. Covers built-in, plugin and
+  // dropped rules; an unknown id is a usage error (exit 2).
+  if (opts.explain !== undefined) {
+    const found = findRule(opts.explain, resolveRules(config))
+    if (!found) {
+      process.stderr.write(
+        `stripe-audit: no rule '${opts.explain}' — run \`stripe-audit --list-rules\` for every rule id\n`,
+      )
+      process.exitCode = EXIT_CONFIG
+      return
+    }
+    if (format === 'json') {
+      const body =
+        found.kind === 'active'
+          ? { status: 'active', ...explainRule(found.rule) }
+          : { status: 'dropped', ...found.rule }
+      process.stdout.write(JSON.stringify(body, null, 2) + '\n')
+    } else {
+      process.stdout.write(
+        (found.kind === 'active'
+          ? formatExplanation(explainRule(found.rule))
+          : formatDropped(found.rule)) + '\n',
+      )
+    }
+    return
+  }
   const failOnRaw = opts.failOn ?? DEFAULT_FAIL_ON
   if (!isFailOnLevel(failOnRaw)) {
     process.stderr.write(
@@ -552,6 +598,35 @@ async function runCli(flags: CliOptions): Promise<void> {
     return
   }
 
+  // A non-empty filter can still match nothing. `--category payments` names a valid
+  // category that no rule belongs to yet: the run would audit nothing and grade
+  // 100/A, the same false-assurance hole as the empty list above, so exit 2.
+  // A severity filter is a threshold, not a selection of what to audit:
+  // `--severity critical` against a catalog with no critical rule truthfully means
+  // "no critical findings", and CI gates use it that way — so it runs, with a note.
+  const selection = buildRuleFilter(opts)
+  if (selection) {
+    const rules = resolveRules(config)
+    const inCategory = (rule: (typeof rules)[number]) =>
+      !selection.category || selection.category.includes(rule.category)
+    if (selection.category && !rules.some(inCategory)) {
+      process.stderr.write(
+        `stripe-audit: the filter (${describeFilter({ category: selection.category })}) matches no rules, so nothing would be audited — run \`stripe-audit --list-rules\` to see each rule's category\n`,
+      )
+      process.exitCode = EXIT_CONFIG
+      return
+    }
+    const matches = rules.some(
+      (rule) =>
+        inCategory(rule) && (!selection.severity || selection.severity.includes(rule.severity)),
+    )
+    if (!matches) {
+      process.stderr.write(
+        `stripe-audit: note — no rule matches the filter (${describeFilter(selection)}), so this run can report nothing; run \`stripe-audit --list-rules\` to see each rule's severity\n`,
+      )
+    }
+  }
+
   // --deep is live: the fetcher fans out over the gate-approved deep
   // regions. A base-6 key stays safe — every deep region scope-probes, so a
   // missing grant degrades that region to null instead of erroring.
@@ -565,12 +640,12 @@ async function runCli(flags: CliOptions): Promise<void> {
   // CI user is never misled into believing findings were gated against a baseline.
   if (opts.quiet) {
     process.stderr.write(
-      'stripe-audit: --quiet is not implemented yet — coming in a later release.\n',
+      'stripe-audit: --quiet is deprecated and does nothing; it will be removed in a future release.\n',
     )
   }
   if (opts.onlyFailures) {
     process.stderr.write(
-      'stripe-audit: --only-failures is not implemented yet — coming in a later release.\n',
+      'stripe-audit: --only-failures is deprecated and does nothing; use --fail-on to choose what fails the run.\n',
     )
   }
 
@@ -643,14 +718,24 @@ async function runCli(flags: CliOptions): Promise<void> {
     return
   }
 
+  // Every region refused = no audit happened. Skipping all the rules would otherwise
+  // leave a 100/A report and exit 0, which a CI gate reads as a healthy account.
+  if (snapshot.scopeProbe.length > 0 && snapshot.scopeProbe.every((grant) => !grant.granted)) {
+    process.stderr.write(nothingReadableMessage(key) + '\n')
+    process.exitCode = EXIT_RUNTIME
+    return
+  }
+
   // A deep run whose key is missing deep scopes gets told EXACTLY which
   // dashboard permissions to grant, plus the (stable, param-free) creation link.
   // STDERR only — never changes the exit code; never touches the key value (S1).
   if (opts.deep) {
     const isDeepScope = (scope: string): scope is DeepScopeId =>
       Object.hasOwn(DEEP_SCOPE_PARAMS, scope)
+    // `unavailable` = Stripe did not serve the endpoint (404), not a refused
+    // permission — granting more would not help, so it is not listed here.
     const missing = snapshot.scopeProbe
-      .filter((grant) => !grant.granted)
+      .filter((grant) => !grant.granted && !grant.unavailable)
       .map((grant) => grant.scope)
       .filter(isDeepScope)
       .map((scope) => DEEP_SCOPE_PARAMS[scope])
@@ -659,8 +744,7 @@ async function runCli(flags: CliOptions): Promise<void> {
       process.stderr.write(
         `stripe-audit: deep scopes not granted on this key: ${missing.join(', ')}.\n` +
           `  Those regions were skipped (deep-scope-not-granted). To audit them, extend your\n` +
-          `  restricted key at ${link.url} — grant Read on: ${link.scopes.join(', ')}.\n` +
-          `  (Deep permission names are provisional pending live key-builder verification.)\n`,
+          `  restricted key at ${link.url} — grant Read on: ${link.scopes.map(describePermission).join(', ')}.\n`,
       )
     }
   }
@@ -688,27 +772,42 @@ export function buildProgram(): Command {
     )
     .option(
       '--category <cats>',
-      'only run rules in these categories (comma-separated: webhooks,billing,security,configuration,payments,pricing)',
+      'only run rules in these categories (comma-separated: webhooks,billing,security,configuration,pricing)',
     )
-    .option('--quiet', 'suppress non-finding output (deprecated; output-suppression lands in a later release)')
-    .option('--only-failures', 'show only failing findings (deprecated; prefer --fail-on)')
+    // Deprecated no-ops, hidden from --help but still accepted so existing scripts
+    // don't break; runCli prints a notice on stderr when either is passed.
+    .addOption(new Option('--quiet', 'deprecated no-op').hideHelp())
+    .addOption(new Option('--only-failures', 'deprecated no-op; use --fail-on').hideHelp())
     .option('--demo', 'run a keyless demo audit over bundled sample data (no key, no network)')
+    .option(
+      '--explain <rule>',
+      'explain one rule (what it checks, why it matters, how to fix it, the permission it needs) and exit — no key required; `--output json` for machine-readable',
+    )
     .option(
       '--list-rules',
       'list every shipped rule (id, scope, category, severity) and exit — no key required; `--output json` emits the machine-readable registry',
     )
     // ── report-shaping flags (registered here; not all are implemented yet) ──
-    .option('--deep', 'deep audit mode — also reads subscriptions, meters, event destinations, coupons')
+    .option(
+      '--deep',
+      'deep audit mode — also reads subscriptions, meters, event destinations, coupons',
+    )
     .option(
       '--fail-on <level>',
       'exit non-zero when an active finding is at/above this severity: critical|high|medium|low|none',
     )
-    .option('--ignore <pattern...>', 'suppress findings by rule id, :resource, or rule:resource (repeatable)')
+    .option(
+      '--ignore <pattern...>',
+      'suppress findings by rule id, :resource, or rule:resource (repeatable)',
+    )
     .option(
       '--report-unused-suppressions',
       'report suppression entries (ignore patterns) that matched no finding this run — advisory, never changes the exit code',
     )
-    .option('--write-baseline [file]', 'write the current findings as a baseline file')
+    .option(
+      '--write-baseline [file]',
+      'write the current findings as a baseline file (path required)',
+    )
     .option(
       '--baseline, --check-baseline <file>',
       'compare findings against a baseline file (alias: --check-baseline)',
@@ -728,6 +827,12 @@ export function buildProgram(): Command {
       if (program.getOptionValueSource('output') === 'default') delete flags.output
       return runCli(flags)
     })
+  program
+    .command('mcp')
+    .description(
+      'serve the audit to AI agents over MCP (stdio) — read-only; the key comes from STRIPE_SECRET_KEY',
+    )
+    .action(() => runMcpServer(mcpDeps()))
   return program
 }
 

@@ -16,8 +16,8 @@ import { join } from 'node:path'
  * Unit guard for scripts/check-docs-drift.mjs — the script behind `npm run check:docs`.
  *
  * That script is the sole gate on three census surfaces (assets/demo.svg, the
- * Stripe API-version literals, and the rule-ID reconcile over docs/rules.md +
- * COVERAGE.md), and until now it had no test of its own: it was exercised only by
+ * Stripe API-version literals, and the rule-ID reconcile over docs/rules.md),
+ * and until now it had no test of its own: it was exercised only by
  * running it against the real repo in CI, which proves it PASSES on a clean tree
  * and proves nothing about whether it still FAILS on a dirty one. A gate that has
  * only ever been observed passing is not a verified gate — the same reasoning that
@@ -103,7 +103,6 @@ writeFileSync(join(root, 'assets', 'demo.svg'), ${JSON.stringify(DEMO_SVG_BODY)}
     'dist/cli.js': cli,
     'assets/demo.svg': DEMO_SVG_BODY,
     'docs/rules.md': census,
-    'COVERAGE.md': census,
     'README.md': `Pinned to the \`${API_VERSION}\` Stripe API version.\n`,
     ...(o.files ?? {}),
   }
@@ -131,7 +130,6 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — passes on a clean tree', () =>
     expect(r.status, r.stderr).toBe(0)
     expect(r.stdout).toContain('docs in sync')
     expect(r.stdout).toContain('docs/rules.md')
-    expect(r.stdout).toContain('COVERAGE.md')
   })
 
   it('leaves the tree byte-identical after Check A regenerates in place', () => {
@@ -183,6 +181,17 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — Check B (API-version literals)
     expect(r.status, r.stderr).toBe(0)
   })
 
+  it('checks only the newest changelog compatibility row; older rows are history', () => {
+    const log = (newest: string) =>
+      `## [1.0.0]\n\nTargeted \`2020-01-01.oldchannel\`.\n\n## Stripe API compatibility\n\n` +
+      `| next | \`${newest}\` |\n| 1.0.0 | \`2020-01-01.oldchannel\` |\n`
+    const ok = run(sandbox({ files: { 'CHANGELOG.md': log(API_VERSION) } }))
+    expect(ok.status, ok.stderr).toBe(0)
+    const stale = run(sandbox({ files: { 'CHANGELOG.md': log('2020-01-01.oldchannel') } }))
+    expect(stale.status).toBe(1)
+    expect(stale.stderr).toContain('newest "Stripe API compatibility" row')
+  })
+
   it('fails when NO literal is found at all (guard mis-targeted / docs restructured)', () => {
     const r = run(sandbox({ files: { 'README.md': 'No version literal here.\n' } }))
     expect(r.status).toBe(1)
@@ -190,10 +199,10 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — Check B (API-version literals)
   })
 })
 
-describe.runIf(PRESENT)('check-docs-drift.mjs — Checks C + D (census ↔ --list-rules)', () => {
+describe.runIf(PRESENT)('check-docs-drift.mjs — Check C (census ↔ --list-rules)', () => {
   // Both directions matter: a missing id means the census under-reports the
   // shipped catalogue, an extra one means it advertises a rule that does not exist.
-  for (const doc of ['docs/rules.md', 'COVERAGE.md']) {
+  for (const doc of ['docs/rules.md']) {
     it(`fails when ${doc} is MISSING a shipped rule id`, () => {
       const r = run(sandbox({ files: { [doc]: `# Census\n\n- ${ACTIVE_ID} only\n` } }))
       expect(r.status).toBe(1)
@@ -219,7 +228,7 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — Checks C + D (census ↔ --lis
     const r = run(
       sandbox({
         files: {
-          'COVERAGE.md': `# Census\n\n- ${ACTIVE_ID}\n- ${DROPPED_ID}\n- [GHOST_RULE_ID](x.md)\n`,
+          'docs/rules.md': `# Census\n\n- ${ACTIVE_ID}\n- ${DROPPED_ID}\n- [GHOST_RULE_ID](x.md)\n`,
         },
       }),
     )
@@ -235,7 +244,7 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — Checks C + D (census ↔ --lis
   })
 
   it('skips the reconcile entirely when no census doc exists', () => {
-    const r = run(sandbox({ omit: ['docs/rules.md', 'COVERAGE.md'] }))
+    const r = run(sandbox({ omit: ['docs/rules.md'] }))
     expect(r.status, r.stderr).toBe(0)
   })
 })

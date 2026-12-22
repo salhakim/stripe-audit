@@ -49,12 +49,20 @@ module.exports = {
       subscriptionUpdate: true,
       loginPage: true,
       subscriptionUpdateProration: 'create_prorations',
+      subscriptionUpdateAllowedUpdates: ['price', 'quantity'],
+      defaultReturnUrl: 'https://example.com/account',
     },
   ],
-  taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive' },
+  taxSettings: {
+    status: 'active',
+    defaultTaxBehavior: 'exclusive',
+    provider: 'stripe',
+    headOffice: { country: 'US', state: 'CA', postalCode: '94103' },
+    hasActiveRegistration: true,
+  },
   subscriptionSummary: null,
   meters: null,
-  thinEventDestinations: null,
+  thinEventDestinations: [], // base region since v0.4
   radarSettings: null,
   scopeProbe: [
     { scope: 'account', granted: true },
@@ -62,6 +70,7 @@ module.exports = {
     { scope: 'prices', granted: true },
     { scope: 'billing_portal', granted: true },
     { scope: 'tax', granted: true },
+    { scope: 'event_destinations', granted: true },
   ],
   truncated: [],
 }

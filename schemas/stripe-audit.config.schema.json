@@ -53,6 +53,29 @@
       "minItems": 1,
       "description": "Only run rules in these categories (at least one — an empty list would select no rules). Mirrors the --category flag."
     },
+    "ruleOptions": {
+      "type": "object",
+      "additionalProperties": { "type": "object" },
+      "properties": {
+        "WEBHOOK_TOO_MANY_ENDPOINTS": {
+          "type": "object",
+          "properties": { "threshold": { "type": "number", "minimum": 0, "default": 10, "description": "Fire above this many enabled endpoints." } }
+        },
+        "WEBHOOK_API_VERSION_MISMATCH": {
+          "type": "object",
+          "properties": { "threshold": { "type": "number", "minimum": 0, "default": 1, "description": "Fire when an endpoint is more than this many major API versions behind." } }
+        },
+        "HIGH_PERCENT_COUPON": {
+          "type": "object",
+          "properties": { "threshold": { "type": "number", "minimum": 0, "maximum": 100, "default": 90, "description": "Fire at or above this percent_off." } }
+        },
+        "HIGH_AMOUNT_COUPON": {
+          "type": "object",
+          "properties": { "threshold": { "type": "number", "minimum": 0, "default": 50000, "description": "Fire at or above this amount_off, in the currency's minor unit." } }
+        }
+      },
+      "description": "Per-rule options, keyed by rule id. Plugin rules use their namespaced id (pluginKey/RULE_ID)."
+    },
     "maxListItems": {
       "type": "integer",
       "minimum": 1,

@@ -53,9 +53,17 @@ const validBase = {
       subscriptionUpdate: false,
       loginPage: true,
       subscriptionUpdateProration: 'none',
+      subscriptionUpdateAllowedUpdates: [],
+      defaultReturnUrl: null,
     },
   ],
-  taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive' },
+  taxSettings: {
+    status: 'active',
+    defaultTaxBehavior: 'exclusive',
+    provider: 'stripe',
+    headOffice: { country: 'US', state: 'CA', postalCode: null },
+    hasActiveRegistration: null,
+  },
   subscriptionSummary: null,
   meters: null,
   thinEventDestinations: null,
@@ -86,10 +94,13 @@ describe('stripeAccountSnapshotSchema', () => {
         byStatus: { active: 2, canceled: 1 },
         byBillingMode: { classic: 1, flexible: 2 },
         byTrialEndBehavior: {},
-        pausedCollectionCount: 0,
+        pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
+        unpausableCount: 0, byUnpausableReason: {},
       },
       meters: [{ id: 'mtr_1', displayName: 'API calls', status: 'active', eventName: 'api_call' }],
-      thinEventDestinations: [{ id: 'ed_1', name: 'sink', status: 'enabled', enabledEvents: ['*'] }],
+      thinEventDestinations: [
+        { id: 'ed_1', name: 'sink', status: 'enabled', enabledEvents: ['*'], eventsFrom: ['@self'] },
+      ],
       radarSettings: { setupIntentsProtected: true },
       coupons: [
         {
@@ -101,6 +112,7 @@ describe('stripeAccountSnapshotSchema', () => {
           duration: 'forever',
           valid: true,
           appliesToProducts: null,
+          amountOffByCurrency: {},
         },
       ],
     }
@@ -136,6 +148,17 @@ describe('stripeAccountSnapshotSchema', () => {
     const { scopeProbe: _omit, ...withoutScopeProbe } = validBase
     void _omit
     expect(() => stripeAccountSnapshotSchema.parse(withoutScopeProbe)).toThrow(ZodError)
+  })
+
+  it('requires the v0.4 tax and portal fields, so an omitted one cannot silently disable a rule', () => {
+    const { hasActiveRegistration: _r, ...taxWithout } = validBase.taxSettings
+    void _r
+    expect(() => stripeAccountSnapshotSchema.parse({ ...validBase, taxSettings: taxWithout })).toThrow(ZodError)
+    const { defaultReturnUrl: _u, ...portalWithout } = validBase.portalConfigurations[0]
+    void _u
+    expect(() =>
+      stripeAccountSnapshotSchema.parse({ ...validBase, portalConfigurations: [portalWithout] }),
+    ).toThrow(ZodError)
   })
 })
 

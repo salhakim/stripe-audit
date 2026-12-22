@@ -23,11 +23,10 @@
  * unlisted major) falls back to ISO-date string comparison (ISO-8601 dates sort
  * chronologically as plain strings).
  *
- * Sole production consumer: WEBHOOK_API_VERSION_MISMATCH (via
- * `compareApiVersions`). API_VERSION_OUTDATED was DROPPED as specced
- * (see `src/rules/dropped.ts` — re-scoped to the lastResponse.apiVersion echo
- * signal); `majorsBehind` / `CEILING_CODENAME` are retained fully tested for
- * that re-scoped work.
+ * Sole production consumer: WEBHOOK_API_VERSION_MISMATCH (via `majorsBehind`).
+ * Majors, not dates, are the right unit: Stripe documents monthly releases inside
+ * one major as non-breaking (https://docs.stripe.com/webhooks/versioning), so an
+ * endpoint a few months behind within its major has nothing to fix.
  */
 
 /** One Stripe major release. `date` is the public release date (informational). */
@@ -43,16 +42,17 @@ export interface StripeMajorRelease {
  * `STRIPE_API_VERSION` in stripe-client.ts) together when Stripe ships a new major.
  *
  * Grounded by Stripe's API-upgrades documentation (https://docs.stripe.com/upgrades).
- * `dahlia` is the current ceiling — it equals the pinned `STRIPE_API_VERSION`
- * (`2026-06-24.dahlia`). `clover` sits between basil and dahlia by Stripe's
- * alphabetical codename scheme; its exact date is not in our cache (ordering uses
- * the codename index, not this date), so it is recorded null rather than invented.
+ * `endive` is the current ceiling — it is the major of the pinned
+ * `STRIPE_API_VERSION`. Each `date` is the FIRST release of that major as listed
+ * in Stripe's changelog (https://docs.stripe.com/changelog), not the date of the
+ * monthly release the SDK happens to pin.
  */
 export const MAJOR_RELEASES: readonly StripeMajorRelease[] = [
   { codename: 'acacia', date: '2024-09-30' },
   { codename: 'basil', date: '2025-03-31' },
-  { codename: 'clover', date: null },
-  { codename: 'dahlia', date: '2026-06-24' },
+  { codename: 'clover', date: '2025-09-30' },
+  { codename: 'dahlia', date: '2026-03-25' },
+  { codename: 'endive', date: '2026-09-30' },
 ]
 
 /** The current API-version ceiling — the newest known major (== STRIPE_API_VERSION's major). */
@@ -158,7 +158,7 @@ export function isOlderApiVersion(
  * A date-only version counts as index −1 (pre-acacia), so it reads as the FULL
  * ladder depth behind the ceiling — `ceiling index + 1` majors (the most
  * outdated pins fire maximally, e.g.
- * `majorsBehind('2022-08-01', '2026-06-24.dahlia') === 4`).
+ * `majorsBehind('2022-08-01', '2026-12-16.endive') === 5`).
  */
 export function majorsBehind(
   version: string | null | undefined,

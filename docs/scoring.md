@@ -18,17 +18,22 @@ The score is computed over the **active** findings of a run, and nothing else:
 |---|:---:|---|
 | **Active findings** | ✅ yes | Real, evaluated misconfigurations on a readable region. |
 | **Suppressed findings** | ❌ excluded | You explicitly muted them. A suppression is a decision, not a fix — it must not move the score in either direction, and a rule whose findings were all suppressed is not counted as passed (it fired; it is excluded from the `rulesPassed` tally and surfaced only in the Suppressed(N) count). |
-| **Skipped rules** | ❌ excluded | Deep rules the base key could not run. **A skipped rule is NOT a passed rule** — counting it as passed would manufacture false assurance, so it is excluded from both the score and the `rulesPassed` tally. |
+| **Skipped rules** | ❌ excluded | Deep rules in a base run, and any rule whose region the key could not read. A run with refused regions labels its grade `(partial)`. **A skipped rule is NOT a passed rule** — counting it as passed would manufacture false assurance, so it is excluded from both the score and the `rulesPassed` tally. |
 
 The caller passes the **post-suppression active list** (`applySuppressions →
-{ active, suppressed }`); `scoreFindings` only ever reads each finding's
-`severity`. Suppressed and skipped entries never reach it.
+{ active, suppressed }`); `scoreFindings` reads each finding's `severity` and
+`ruleId`. Suppressed and skipped entries never reach it.
 
 ## The model — start at 100, deduct by severity
 
-Score = `max(0, 100 − Σ severity weight)` over the active findings.
+Score = `max(0, 100 − Σ severity weight)`, summed **once per failing rule**.
 
-### Severity weights (per-finding deduction)
+A rule that hits 200 prices deducts the same as one that hits a single price. The
+score counts distinct problems, so one widespread pattern can't floor an account
+at 0 and hide everything else. The reports group the same way: one entry per rule,
+with a count and sample resource ids. The JSON output still lists every finding.
+
+### Severity weights (per failing rule)
 
 | Severity | Weight (points deducted) |
 |---|:---:|
@@ -42,7 +47,8 @@ Two properties fall out of this weighting:
 
 - **Monotonic in severity.** A higher severity deducts more, so adding a
   higher-severity finding can never *raise* the score. Adding any finding never
-  raises the score; removing one never lowers it.
+  raises the score; removing one never lowers it (another finding from a rule
+  that already fired leaves it unchanged).
 - **`info` is weightless.** Info findings are non-actionable notes (e.g. "v2
   event destinations were not audited"), not health problems. They surface in
   `worstSeverity` but do not move the score — an account whose only findings are

@@ -1,0 +1,27 @@
+# stripe-audit
+
+> Read-only linter for a Stripe account's billing configuration. `npx stripe-audit` reads the account with a read-only restricted key and reports revenue-losing misconfigurations as severity-ranked findings, each with a fix and a link to Stripe's documentation. It never writes to Stripe.
+
+stripe-audit 0.4.0 (Stripe API 2026-12-16.endive). 48 rules (36 run on every audit, 12 only with `--deep`).
+
+- Try it without a key: `npx stripe-audit --demo` (sample data; exits 1 because the sample account has findings).
+- Audit an account: `STRIPE_SECRET_KEY=rk_live_… npx stripe-audit --output json`. stdout is only the report; everything else goes to stderr.
+- Exit codes: 0 nothing reached `--fail-on` (default `high`), 1 a finding did, 2 usage or configuration error, 3 the audit could not run.
+- Explain a rule: `npx stripe-audit --explain RULE_ID` (add `--output json` for an object).
+- MCP server for agents: `npx -y stripe-audit mcp`, with tools `audit`, `audit_demo`, `list_rules` and `explain_rule`. The key comes from the server environment, never a tool argument.
+
+## Docs
+
+- [README](https://github.com/salhakim/stripe-audit/blob/main/README.md): install, restricted-key setup, CI and the GitHub Action
+- [Output and exit codes](https://github.com/salhakim/stripe-audit/blob/main/docs/output.md): the JSON report, stdout/stderr, how to tell a partial audit
+- [AI agents](https://github.com/salhakim/stripe-audit/blob/main/docs/agents.md): the MCP server and CLI use from an agent
+- [Rule catalog](https://github.com/salhakim/stripe-audit/blob/main/docs/rules.md): every rule with what it checks, why, and how to fix it
+- [Permissions](https://github.com/salhakim/stripe-audit/blob/main/docs/scopes-reference.md): each read permission and the rules that need it
+- [Baseline](https://github.com/salhakim/stripe-audit/blob/main/docs/baseline.md): accept today's findings and fail only on new ones
+- [Scoring](https://github.com/salhakim/stripe-audit/blob/main/docs/scoring.md): how the 0–100 score and grade are computed
+- [Plugins](https://github.com/salhakim/stripe-audit/blob/main/docs/writing-plugins.md): add your own rules
+
+## Optional
+
+- [Every rule in one file](https://github.com/salhakim/stripe-audit/blob/main/llms-full.txt): the full catalog as plain text
+- [Report JSON Schema](https://github.com/salhakim/stripe-audit/blob/main/schemas/report.schema.json): the `--output json` contract (schemaVersion 1)

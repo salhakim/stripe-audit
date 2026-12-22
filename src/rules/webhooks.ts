@@ -15,18 +15,33 @@
  */
 import { defineRule } from '../define-rule'
 import { STRIPE_API_VERSION } from '../stripe-client'
-import type { Finding, Rule, RuleOptions, StripeAccountSnapshot } from '../types'
+import type {
+  Finding,
+  Rule,
+  RuleOptions,
+  SnapshotWebhookEndpoint,
+  StripeAccountSnapshot,
+} from '../types'
 import { buildFinding } from './_finding'
 import { DOCS } from './_docs'
-import { compareApiVersions } from './version-order'
+import { majorsBehind } from './version-order'
+import { hasActiveRecurringPrice, receivesOwnEvents } from './_shared'
 
 /**
  * Default trip count for {@link WEBHOOK_TOO_MANY_ENDPOINTS} when no
  * `options.threshold` is supplied. A SOFT advisory heuristic over an unusually
- * large *enabled-endpoint* count — deliberately NOT the v2 event-destinations
- * 16-cap (that limit does not apply to classic `/v1/webhook_endpoints`).
+ * large *enabled-endpoint* count, not a Stripe limit. Stripe allows up to 16
+ * event destinations per account, and a webhook endpoint counts as one
+ * (webhooks.md, event-destinations.md); this default trips well before that.
  */
 export const DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD = 10
+
+/**
+ * How many major releases behind an endpoint may be before
+ * {@link WEBHOOK_API_VERSION_MISMATCH} fires, when no `options.threshold` is set.
+ * Stripe ships a major about twice a year, so one behind is a normal upgrade cycle.
+ */
+export const DEFAULT_WEBHOOK_MAJORS_BEHIND = 1
 
 /** Billing-critical events that at least one enabled endpoint should subscribe to. */
 export const BILLING_CRITICAL_EVENTS: readonly string[] = [
@@ -64,15 +79,46 @@ function isTestHost(host: string): boolean {
 const enabled = (snapshot: StripeAccountSnapshot) =>
   snapshot.webhookEndpoints.filter((ep) => ep.status === 'enabled')
 
+/**
+ * True when an ENABLED endpoint serves the same origin + path as `ep`, ignoring the
+ * query string. Stripe's version-upgrade guide has you create a second endpoint at
+ * the same URL plus a query parameter, then leave the old one disabled
+ * (https://docs.stripe.com/webhooks/versioning) — a finished upgrade, not a gap.
+ */
+function isSuperseded(ep: SnapshotWebhookEndpoint, snapshot: StripeAccountSnapshot): boolean {
+  const target = safeUrl(ep.url)
+  if (target === null) return false
+  return enabled(snapshot).some((other) => {
+    const url = safeUrl(other.url)
+    return url !== null && url.origin === target.origin && url.pathname === target.pathname
+  })
+}
+
+/**
+ * Events delivered through ENABLED v2 event destinations (EventBridge, Event Grid,
+ * or webhook) that receive this account's OWN events. A destination whose
+ * `events_from` lists only connected or organization accounts (no `@self`) never
+ * sees this account's invoices, so it is not coverage; an absent `events_from`
+ * means the owning account. A thin destination names v1 events with a `v1.` prefix
+ * (`v1.invoice.payment_failed`), so the prefix is stripped to compare.
+ */
+function destinationEvents(snapshot: StripeAccountSnapshot): Set<string> {
+  return new Set(
+    (snapshot.thinEventDestinations ?? [])
+      .filter((dest) => dest.status === 'enabled' && receivesOwnEvents(dest))
+      .flatMap((dest) => dest.enabledEvents.map((event) => event.replace(/^v1\./, ''))),
+  )
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Rules
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A live, enabled endpoint subscribing to all events (`*`) — over-broad, masks delivery gaps. */
+/** An enabled endpoint subscribing to all events (`*`) — Stripe advises against it. */
 export const WEBHOOK_SELECT_ALL: Rule = defineRule({
   id: 'WEBHOOK_SELECT_ALL',
   name: 'Webhook endpoint subscribes to all events',
-  severity: 'critical',
+  severity: 'medium',
   category: 'webhooks',
   requires: ['webhook_endpoints'],
   check: (snapshot) =>
@@ -81,13 +127,12 @@ export const WEBHOOK_SELECT_ALL: Rule = defineRule({
       .map((ep) =>
         buildFinding(WEBHOOK_SELECT_ALL, {
           title: `Webhook endpoint subscribes to all events (*)`,
-          description: `Enabled endpoint ${ep.url} subscribes to all event types (\`*\`). A blanket subscription hides which revenue-critical events are actually consumed, so a silently dropped \`invoice.payment_failed\` looks identical to an event you never wanted.`,
+          description: `Enabled endpoint ${ep.url} subscribes to all event types (\`*\`). Stripe recommends against this: every event on the account is sent to your server, which puts undue load on it, and the subscription no longer documents which events your handler depends on.`,
           remediation:
-            'Subscribe each endpoint to the explicit list of events it handles. Reserve `*` for debugging, never production billing.',
+            'Subscribe the endpoint to the explicit list of events it handles. Reserve `*` for debugging.',
           docsUrl: DOCS.webhooks,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
-          estimatedImpact: 'Masked delivery failures of billing events can silently leak recurring revenue.',
         }),
       ),
 })
@@ -101,14 +146,14 @@ export const WEBHOOK_ENDPOINT_DISABLED: Rule = defineRule({
   requires: ['webhook_endpoints'],
   check: (snapshot) =>
     snapshot.webhookEndpoints
-      .filter((ep) => ep.status === 'disabled')
+      .filter((ep) => ep.status === 'disabled' && !isSuperseded(ep, snapshot))
       .map((ep) =>
         buildFinding(WEBHOOK_ENDPOINT_DISABLED, {
           title: `Webhook endpoint is disabled`,
-          description: `Endpoint ${ep.url} is disabled, so every event it subscribes to is currently dropped. Stripe disables endpoints automatically after repeated delivery failures.`,
+          description: `Endpoint ${ep.url} is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing.`,
           remediation:
             'Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.',
-          docsUrl: DOCS.webhookBestPractices,
+          docsUrl: DOCS.manageWebhooks,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
         }),
@@ -123,7 +168,7 @@ export const WEBHOOK_ENDPOINT_DISABLED: Rule = defineRule({
 export const WEBHOOK_TOO_MANY_ENDPOINTS: Rule = defineRule({
   id: 'WEBHOOK_TOO_MANY_ENDPOINTS',
   name: 'Unusually many enabled webhook endpoints',
-  severity: 'medium',
+  severity: 'low',
   category: 'webhooks',
   requires: ['webhook_endpoints'],
   check: (snapshot: StripeAccountSnapshot, options?: RuleOptions): Finding[] => {
@@ -144,7 +189,7 @@ export const WEBHOOK_TOO_MANY_ENDPOINTS: Rule = defineRule({
         title: `Unusually many enabled webhook endpoints (${count})`,
         description: `${count} enabled webhook endpoints exceed the advisory threshold of ${threshold}. A sprawl of endpoints is hard to keep version-consistent and is often a sign of stale test/integration endpoints left in place.`,
         remediation:
-          'Audit the endpoint list and remove any that are no longer needed. Set `options.threshold` to tune this advisory for your integration.',
+          'Audit the endpoint list and remove any that are no longer needed. To tune this advisory, set `ruleOptions.WEBHOOK_TOO_MANY_ENDPOINTS.threshold` in your stripe-audit config.',
         docsUrl: DOCS.webhookEndpoints,
         affectedResourceId: null,
         affectedResourceType: 'account',
@@ -191,7 +236,7 @@ export const WEBHOOK_INSECURE_URL: Rule = defineRule({
   name: 'Insecure (non-HTTPS) webhook URL in live mode',
   severity: 'high',
   category: 'webhooks',
-  requires: ['webhook_endpoints', 'account'],
+  requires: ['webhook_endpoints'],
   check: (snapshot) => {
     if (snapshot.accountMode !== 'live') return []
     return snapshot.webhookEndpoints
@@ -202,9 +247,10 @@ export const WEBHOOK_INSECURE_URL: Rule = defineRule({
       .map((ep) =>
         buildFinding(WEBHOOK_INSECURE_URL, {
           title: `Insecure (non-HTTPS) webhook URL`,
-          description: `Endpoint ${ep.url} uses a non-HTTPS scheme on a live account. Event payloads (including signing material) travel unencrypted and can be intercepted or tampered with.`,
-          remediation: 'Serve the receiver over HTTPS and update the endpoint URL to an `https://` origin.',
-          docsUrl: DOCS.webhookBestPractices,
+          description: `Endpoint ${ep.url} uses a non-HTTPS scheme while the audit key is live. Stripe requires HTTPS for live-mode endpoints, so this endpoint cannot receive live events, and any payload sent over plain HTTP could be read or altered in transit.`,
+          remediation:
+            'Serve the receiver over HTTPS with a valid certificate and update the endpoint URL to an `https://` origin.',
+          docsUrl: DOCS.webhooks,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
         }),
@@ -218,21 +264,37 @@ export const WEBHOOK_SELECTION_REQUIRED_MISSED: Rule = defineRule({
   name: 'Billing-critical webhook events are not subscribed',
   severity: 'high',
   category: 'webhooks',
-  requires: ['webhook_endpoints'],
+  requires: ['webhook_endpoints', 'prices'],
   check: (snapshot) => {
+    // These events only matter to an account that sells subscriptions. One-time
+    // sales never raise invoice.payment_failed or customer.subscription.deleted.
+    if (!hasActiveRecurringPrice(snapshot)) return []
     const enabledEndpoints = enabled(snapshot)
     // Only flag MISSING coverage among endpoints that exist — an account with zero
     // enabled endpoints is a different concern, not "your webhooks miss criticals".
     if (enabledEndpoints.length === 0) return []
     // A `*` subscription on any enabled endpoint covers every event.
     if (enabledEndpoints.some((ep) => ep.enabledEvents.includes('*'))) return []
-    const covered = new Set(enabledEndpoints.flatMap((ep) => ep.enabledEvents))
+    // Events also reach you through v2 event destinations (read in base mode) that
+    // receive this account's own events (`@self`). The rule does not REQUIRE the
+    // region: when it could not be read, endpoints alone are judged and the text
+    // says destinations were not checked.
+    const viaDestinations = destinationEvents(snapshot)
+    if (viaDestinations.has('*')) return []
+    const covered = new Set([
+      ...enabledEndpoints.flatMap((ep) => ep.enabledEvents),
+      ...viaDestinations,
+    ])
     const missing = BILLING_CRITICAL_EVENTS.filter((evt) => !covered.has(evt))
     if (missing.length === 0) return []
     return [
       buildFinding(WEBHOOK_SELECTION_REQUIRED_MISSED, {
         title: `Billing-critical webhook events are not subscribed`,
-        description: `No enabled endpoint subscribes to: ${missing.join(', ')}. Without these, failed payments and cancellations never reach your systems, so churn and dunning go unhandled.`,
+        description: `No enabled endpoint or event destination subscribes to: ${missing.join(', ')}. Without these, failed payments and cancellations never reach your systems, so churn and dunning go unhandled.${
+          snapshot.thinEventDestinations === null
+            ? ' This run could not read v2 event destinations (the key was refused, or Stripe did not serve the endpoint); if you receive these events through one, including EventBridge or Event Grid, check it there.'
+            : ''
+        }`,
         remediation: `Subscribe at least one enabled endpoint to each billing-critical event (${BILLING_CRITICAL_EVENTS.join(', ')}).`,
         docsUrl: DOCS.webhooks,
         affectedResourceId: null,
@@ -248,7 +310,7 @@ export const WEBHOOK_TEST_ENDPOINT_IN_LIVE: Rule = defineRule({
   name: 'Test/local webhook endpoint on a live account',
   severity: 'high',
   category: 'webhooks',
-  requires: ['webhook_endpoints', 'account'],
+  requires: ['webhook_endpoints'],
   check: (snapshot) => {
     if (snapshot.accountMode !== 'live') return []
     return snapshot.webhookEndpoints
@@ -262,7 +324,7 @@ export const WEBHOOK_TEST_ENDPOINT_IN_LIVE: Rule = defineRule({
           description: `Endpoint ${ep.url} targets a local or tunnel host (e.g. localhost / ngrok / *.test) on a live account. Live events are being routed to a development target — they will be lost in production.`,
           remediation:
             'Point live endpoints at a production HTTPS origin. Use test-mode keys and local tunnels for development, never the live account.',
-          docsUrl: DOCS.webhookBestPractices,
+          docsUrl: DOCS.webhooks,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
         }),
@@ -271,13 +333,19 @@ export const WEBHOOK_TEST_ENDPOINT_IN_LIVE: Rule = defineRule({
 })
 
 /**
- * An enabled endpoint pinned to an API version OLDER than the latest Stripe
- * release the audit knows ({@link STRIPE_API_VERSION}, the SDK's LatestApiVersion).
+ * An enabled endpoint pinned MORE THAN `options.threshold` major releases (default
+ * {@link DEFAULT_WEBHOOK_MAJORS_BEHIND}) behind the latest Stripe version the audit
+ * knows ({@link STRIPE_API_VERSION}, the SDK's LatestApiVersion).
  *
  * The account's TRUE default version is not observable through stripe-node — an
  * "unpinned" client still sends `Stripe-Version: DEFAULT_API_VERSION` — so the SDK
  * pin is the comparison baseline (the latest the tool is aware of). A null endpoint
  * api_version means "not pinned" (inherits the account default) → never a mismatch.
+ *
+ * Counted in MAJORS because Stripe documents every monthly release within a major as
+ * non-breaking; a date comparison would flag an endpoint that is weeks behind and has
+ * nothing to fix. The version of an existing endpoint cannot be changed, so the
+ * remediation is Stripe's parallel-endpoint migration, not an in-place edit.
  */
 export const WEBHOOK_API_VERSION_MISMATCH: Rule = defineRule({
   id: 'WEBHOOK_API_VERSION_MISMATCH',
@@ -285,26 +353,31 @@ export const WEBHOOK_API_VERSION_MISMATCH: Rule = defineRule({
   severity: 'medium',
   category: 'webhooks',
   requires: ['webhook_endpoints'],
-  check: (snapshot) =>
-    enabled(snapshot)
-      .filter((ep) => {
-        // A null endpoint api_version means "not pinned" — it inherits the account
-        // default, so it is never a mismatch.
-        if (ep.apiVersion === null) return false
-        const cmp = compareApiVersions(ep.apiVersion, STRIPE_API_VERSION)
-        return cmp !== null && cmp < 0
-      })
-      .map((ep) =>
+  check: (snapshot: StripeAccountSnapshot, options?: RuleOptions): Finding[] => {
+    // Same guarded-override idiom as WEBHOOK_TOO_MANY_ENDPOINTS.
+    const override = options?.threshold
+    const threshold =
+      typeof override === 'number' && Number.isFinite(override) && override >= 0
+        ? override
+        : DEFAULT_WEBHOOK_MAJORS_BEHIND
+    return enabled(snapshot).flatMap((ep) => {
+      // null = not pinned (inherits the account default) or not a version we can
+      // place on the ladder → not determinable, so never a mismatch.
+      const behind = majorsBehind(ep.apiVersion, STRIPE_API_VERSION)
+      if (behind === null || behind <= threshold) return []
+      return [
         buildFinding(WEBHOOK_API_VERSION_MISMATCH, {
-          title: `Webhook endpoint pinned to an outdated API version`,
-          description: `Endpoint ${ep.url} is pinned to API version ${ep.apiVersion}, older than the latest Stripe release the audit knows (${STRIPE_API_VERSION}). Pinned endpoints receive event shapes from an older release, which drift from newer integration code.`,
+          title: `Webhook endpoint pinned ${behind} major API version${behind === 1 ? '' : 's'} behind`,
+          description: `Endpoint ${ep.url} is pinned to API version ${ep.apiVersion}, ${behind} major release${behind === 1 ? '' : 's'} behind the latest the audit knows (${STRIPE_API_VERSION}). Each major can contain breaking changes, so the event shapes it receives drift from newer integration code.`,
           remediation:
-            'Upgrade the endpoint to the latest API version after confirming your handler tolerates the newer event shapes, or intentionally re-pin it.',
-          docsUrl: DOCS.apiVersions,
+            "An existing endpoint's API version cannot be changed. Create a second endpoint at the new version, run both in parallel while you confirm your handler, then disable the old one. Or move to thin events, which are not versioned.",
+          docsUrl: DOCS.webhookVersioning,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
         }),
-      ),
+      ]
+    })
+  },
 })
 
 /** The webhook rule cluster, in stable order. Aggregated into ALL_RULES by `index.ts`. */

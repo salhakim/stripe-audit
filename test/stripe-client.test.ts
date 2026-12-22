@@ -13,7 +13,7 @@ describe('STRIPE_API_VERSION', () => {
   })
 
   it('is the pinned date.major literal', () => {
-    expect(STRIPE_API_VERSION).toBe('2026-06-24.dahlia')
+    expect(STRIPE_API_VERSION).toBe('2026-12-16.endive')
     expect(STRIPE_API_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}\.[a-z]+$/)
   })
 })

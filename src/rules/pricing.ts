@@ -7,7 +7,7 @@
  *
  * The snapshot is price-centric: products are reached via `price.product`, so a
  * product with ZERO prices is invisible here (a named limitation recorded in
- * COVERAGE.md). ALL_PRICES_INACTIVE relies on the fetcher carrying
+ * docs/rules.md). ALL_PRICES_INACTIVE relies on the fetcher carrying
  * BOTH active and inactive prices (no `active:true` filter). Every rule's
  * `requires` is a subset of {'products','prices'}, so the cluster derives to base tier.
  */
@@ -15,6 +15,7 @@ import { defineRule } from '../define-rule'
 import type { Finding, Rule, SnapshotPrice, SnapshotProduct, StripeAccountSnapshot } from '../types'
 import { buildFinding } from './_finding'
 import { DOCS } from './_docs'
+import { taxIsCalculated } from './_shared'
 
 /** Group the snapshot's prices by their product id. */
 function pricesByProduct(snapshot: StripeAccountSnapshot): Map<string, SnapshotPrice[]> {
@@ -77,11 +78,16 @@ export const PRICE_NO_LOOKUP_KEY: Rule = defineRule({
       ),
 })
 
-/** An active product whose prices are ALL inactive — it cannot be purchased. */
+/**
+ * An active product whose prices are ALL inactive — it cannot be bought by price ID.
+ * Not proof it cannot be sold: prices created inline with `price_data` are always
+ * `active=false` (manage-prices.md), so an integration that prices inline produces
+ * exactly this shape on purpose. Hence `medium`, and the text says so.
+ */
 export const ALL_PRICES_INACTIVE: Rule = defineRule({
   id: 'ALL_PRICES_INACTIVE',
   name: 'Active product has no active price',
-  severity: 'high',
+  severity: 'medium',
   category: 'pricing',
   requires: ['products', 'prices'],
   check: (snapshot) => {
@@ -94,12 +100,12 @@ export const ALL_PRICES_INACTIVE: Rule = defineRule({
         findings.push(
           buildFinding(ALL_PRICES_INACTIVE, {
             title: 'Active product has no active price',
-            description: `Product ${product.id} (${product.name}) is active but every one of its prices is inactive. The product cannot be purchased — any checkout or payment link for it fails.`,
-            remediation: 'Activate a price for the product, or archive the product if it is no longer sold.',
+            description: `Product ${product.id} (${product.name}) is active but every one of its prices is inactive, so it cannot be bought by price ID: Stripe does not let an inactive price be added to new invoices or subscriptions. If your integration creates prices inline with \`price_data\`, this is expected, because Stripe marks inline prices inactive.`,
+            remediation:
+              'If customers should buy this product by price ID, activate a price for it. If it is no longer sold, archive the product. If you price it inline with `price_data`, suppress this rule.',
             docsUrl: DOCS.managePrices,
             affectedResourceId: product.id,
             affectedResourceType: 'product',
-            estimatedImpact: 'An active, unsellable product silently blocks every purchase attempt for it.',
           }),
         )
       }
@@ -131,11 +137,16 @@ export const PRICE_ZERO_AMOUNT: Rule = defineRule({
       ),
 })
 
-/** A product whose default_price is missing or points at an inactive price. */
+/**
+ * A product whose default_price points at an inactive price. Stripe requires the
+ * default price to be active (manage-prices.md). A product with NO default price
+ * is normal — products created through the API have none unless one is set — so
+ * that case does not fire. The rule id keeps its historical name.
+ */
 export const DEFAULT_PRICE_MISSING_OR_INACTIVE: Rule = defineRule({
   id: 'DEFAULT_PRICE_MISSING_OR_INACTIVE',
-  name: 'Product default price missing or inactive',
-  severity: 'medium',
+  name: 'Product default price is inactive',
+  severity: 'low',
   category: 'pricing',
   requires: ['products', 'prices'],
   check: (snapshot) => {
@@ -144,19 +155,15 @@ export const DEFAULT_PRICE_MISSING_OR_INACTIVE: Rule = defineRule({
     for (const product of distinctProducts(snapshot)) {
       if (!product.active) continue
       const def = product.defaultPrice
-      let reason: string | null = null
-      if (def === null) {
-        reason = 'has no default price set'
-      } else if (activeById.get(def) === false) {
-        // Found in the snapshot and inactive. (Unknown ids are left indeterminate.)
-        reason = `points at inactive price ${def}`
-      }
-      if (reason !== null) {
+      // Fire only when the default is found in the snapshot AND inactive. A null
+      // default is normal for API-created products; an id the snapshot does not
+      // hold is left indeterminate.
+      if (def !== null && activeById.get(def) === false) {
         findings.push(
           buildFinding(DEFAULT_PRICE_MISSING_OR_INACTIVE, {
-            title: 'Product default price missing or inactive',
-            description: `Product ${product.id} (${product.name}) ${reason}. Stripe requires the default price to be an active price; payment links and Checkout that rely on it will misbehave.`,
-            remediation: 'Set the product default price to an active price.',
+            title: 'Product default price is inactive',
+            description: `Product ${product.id} (${product.name}) has default price ${def}, which is inactive. Stripe requires a product's default price to be active, and anything that reads default_price (a pricing page, for example) gets a price that cannot be added to new invoices or subscriptions.`,
+            remediation: 'Set the product default price to one of its active prices, or archive the product if it is no longer sold.',
             docsUrl: DOCS.managePrices,
             affectedResourceId: product.id,
             affectedResourceType: 'product',
@@ -188,8 +195,9 @@ export const MULTIPLE_ACTIVE_PRICES_PER_PRODUCT: Rule = defineRule({
         findings.push(
           buildFinding(MULTIPLE_ACTIVE_PRICES_PER_PRODUCT, {
             title: 'Multiple active prices for the same product and cadence',
-            description: `Product ${productId} has more than one active price for the same currency, billing cadence, and amount shape. Stripe's convention is exactly one canonical active price per cadence; duplicates make "the price" ambiguous.`,
-            remediation: 'Archive the redundant prices, keeping one canonical active price per currency/cadence/amount (grandfathered prices aside).',
+            description: `Product ${productId} has more than one active price with the same currency, billing cadence, and amount. Stripe allows this, but identical active prices make it unclear which one new customers should get, and code that looks a price up by product can pick either.`,
+            remediation:
+              'If the duplicates are not intentional, archive the extras and give the one you keep a lookup_key. Keep any you still need for existing subscribers active.',
             docsUrl: DOCS.managePrices,
             affectedResourceId: productId,
             affectedResourceType: 'product',
@@ -201,26 +209,39 @@ export const MULTIPLE_ACTIVE_PRICES_PER_PRODUCT: Rule = defineRule({
   },
 })
 
-/** An active price with no explicit tax behavior — tax may be miscalculated. */
+/**
+ * An active price with no explicit tax behavior AND no account default to fall back
+ * on, on an account that actually calculates tax: Stripe Tax status `active`, or a
+ * third-party tax provider. Without either, tax behavior has no effect, so the rule
+ * stays quiet. Stripe applies the account's default tax behavior to every price
+ * that leaves its own unspecified, so with a default set there is nothing to fix.
+ * Requires `tax`: when that region is refused the default is unknown, and the
+ * engine skips the rule. One finding per price; the engine groups repeats.
+ */
 export const PRICE_TAX_BEHAVIOR_UNSPECIFIED: Rule = defineRule({
   id: 'PRICE_TAX_BEHAVIOR_UNSPECIFIED',
   name: 'Active price has unspecified tax behavior',
   severity: 'medium',
   category: 'pricing',
-  requires: ['prices'],
-  check: (snapshot) =>
-    snapshot.prices
+  requires: ['prices', 'tax'],
+  check: (snapshot) => {
+    const tax = snapshot.taxSettings
+    if (tax === null || tax.defaultTaxBehavior !== null) return []
+    if (!taxIsCalculated(tax)) return []
+    return snapshot.prices
       .filter((p) => p.active && (p.taxBehavior === null || p.taxBehavior === 'unspecified'))
       .map((p) =>
         buildFinding(PRICE_TAX_BEHAVIOR_UNSPECIFIED, {
           title: 'Active price has unspecified tax behavior',
-          description: `Price ${p.id} is active with tax_behavior unspecified. Stripe cannot tell whether the amount is tax-inclusive or exclusive, risking incorrect tax on every charge.`,
-          remediation: "Set the price's tax_behavior to 'inclusive' or 'exclusive'.",
-          docsUrl: DOCS.tax,
+          description: `Price ${p.id} is active with tax_behavior unspecified, and the account has no default tax behavior. ${tax.provider === 'stripe' ? 'Stripe Tax' : `Your tax provider (${tax.provider})`} needs one or the other to know whether the amount already includes tax.`,
+          remediation:
+            "Set a default tax behavior in your Stripe Tax settings; it covers every price that leaves its own unspecified. To treat one price differently, set its tax_behavior to 'inclusive' or 'exclusive' (this cannot be changed later).",
+          docsUrl: DOCS.taxBehavior,
           affectedResourceId: p.id,
           affectedResourceType: 'price',
         }),
-      ),
+      )
+  },
 })
 
 /** A pay-what-you-want price with no minimum — customers can pay zero. */

@@ -6,7 +6,7 @@
 #
 # Prerequisites in your repo:
 #   1. A restricted, read-only Stripe API key stored as an encrypted Actions
-#      secret named STRIPE_AUDIT_KEY (see README § "Restricted read-only key setup").
+#      secret named STRIPE_AUDIT_KEY (see README § "Restricted read-only key").
 #   2. (Optional) a committed baseline (`--write-baseline`) and/or a
 #      .stripeauditignore at your repo root to accept known findings.
 name: stripe-audit
@@ -44,7 +44,7 @@ jobs:
           fail-on: high
           # baseline: .stripe-audit-baseline.json
           #   ^ gate on NEW findings vs a committed baseline. When set, `baseline`
-          #     REPLACES the `fail-on` severity gate (see README § GitHub Action).
+          #     REPLACES the `fail-on` severity gate (see docs/ci.md).
 
       # The Action also exposes `score` (0–100) and `grade` (A–F) outputs.
       - name: Show the audit score

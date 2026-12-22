@@ -12,7 +12,7 @@ You never import a deep internal path.
 > [`examples/stripe-audit-plugin-example/`](../examples/stripe-audit-plugin-example/) —
 > a complete reference plugin plus an end-to-end test. Copy it as a starting point.
 
-## The four pieces
+## The five pieces
 
 ### 1. `defineRule(rule)` — the typed identity helper
 
@@ -122,6 +122,15 @@ stays legible.
 CLI exit code `CONFIG_USAGE_EXIT`) when two resolved ids collide, or when a plugin rule
 declares an **empty `requires`**. It never silently de-dupes or last-wins — a silent
 shadow could mask a core revenue rule.
+
+### 5. Options and refused permissions
+
+`check(snapshot, options)` receives the `ruleOptions["your-key/YOUR_RULE"]` object from
+the user's config, or `undefined`. Validate it: values are not type-checked for you.
+
+If the key could not read a region in your rule's `requires`, the engine skips the rule
+(`scope-not-granted`) instead of calling `check()` with empty data. Set `keyLevel: true`
+only for a rule that judges the key itself.
 
 ## Registering a plugin
 

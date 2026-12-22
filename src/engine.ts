@@ -7,7 +7,7 @@
  * Three outcome buckets (the breaking shape landed pre-publish):
  *   - `findings`  — what every passing rule emitted, plus a synthetic `info`
  *                   finding for any rule whose `check()` threw (error containment).
- *   - `skipped`   — deep rules that could not be evaluated under the current scope.
+ *   - `skipped`   — rules whose regions this run did not, or could not, read.
  *
  * A skipped rule is NOT a passed rule: it produces no finding and contributes no
  * false assurance. The score counts only RUN rules.
@@ -15,6 +15,7 @@
 import type {
   StripeAccountSnapshot,
   Rule,
+  RuleOptions,
   Finding,
   Severity,
   Category,
@@ -22,17 +23,25 @@ import type {
 } from './types'
 import { SEVERITIES, CATEGORIES } from './types'
 
-/** The deep-5 regions — a rule requiring any of these is a "deep" rule. */
+/**
+ * The deep regions — a rule requiring any of these is a "deep" rule. Event
+ * destinations are read in every run since v0.4 (`webhook_read` covers them), so
+ * they are not here: a rule needing them is gated like any base region.
+ */
 const DEEP_SCOPES: ReadonlySet<RuleScope> = new Set<RuleScope>([
   'subscriptions',
   'radar',
   'meters',
-  'event_destinations',
   'coupons',
 ])
 
-/** Why a deep rule was not run. `skipped` is distinct from `passed`. */
-export type SkipReason = 'requires-deep' | 'deep-scope-not-granted'
+/**
+ * Why a rule was not run. `skipped` is distinct from `passed`.
+ * - `requires-deep` — a deep rule in a base-mode run
+ * - `deep-scope-not-granted` — a deep rule whose region the key could not read
+ * - `scope-not-granted` — a base rule whose region the key could not read
+ */
+export type SkipReason = 'requires-deep' | 'deep-scope-not-granted' | 'scope-not-granted'
 
 /** A rule that was not evaluated, with the reason it was held back. */
 export interface SkippedRule {
@@ -61,6 +70,15 @@ export function isDeepRule(rule: Rule): boolean {
 function isScopeGranted(snapshot: StripeAccountSnapshot, scope: RuleScope): boolean {
   const grant = snapshot.scopeProbe.find((g) => g.scope === scope)
   return grant?.granted ?? false
+}
+
+/**
+ * True when the fetcher tried to read `scope` and Stripe refused. Stricter than
+ * `!isScopeGranted`: a scope with no probe entry (e.g. `products`, which arrives
+ * expanded on `prices`) was never refused, so it must not skip a rule.
+ */
+function isScopeDenied(snapshot: StripeAccountSnapshot, scope: RuleScope): boolean {
+  return snapshot.scopeProbe.some((g) => g.scope === scope && !g.granted)
 }
 
 function errorMessage(err: unknown): string {
@@ -141,16 +159,21 @@ function ruleErrorFinding(rule: Rule, err: unknown): Finding {
  * @param rules    the rules to run (defaults to none — a no-rule run is valid)
  * @param filter   optional severity/category include-filters; a rule must match
  *                 every present filter list to be considered
+ * @param ruleOptions per-rule options keyed by effective rule id (config `ruleOptions`)
  *
  * Deep rules are skipped (not run, not passed) when the snapshot is base-mode
  * (`requires-deep`) or a required deep region was not granted by the key
- * (`deep-scope-not-granted`). Every other rule runs inside a try/catch so one
- * throwing rule can never abort the audit.
+ * (`deep-scope-not-granted`). Base rules are skipped when a required region was
+ * refused (`scope-not-granted`): the fetcher fills a refused region with an empty
+ * fallback, and a rule reading that fallback would report "charges are disabled" or
+ * "no customer portal" about data nobody read. `keyLevel` rules are exempt. Every
+ * other rule runs inside a try/catch so one throwing rule can never abort the audit.
  */
 export function runRules(
   snapshot: StripeAccountSnapshot,
   rules: Rule[] = [],
   filter?: RuleFilter,
+  ruleOptions: Readonly<Record<string, RuleOptions>> = {},
 ): RunResult {
   const findings: Finding[] = []
   const skipped: SkippedRule[] = []
@@ -174,6 +197,10 @@ export function runRules(
         continue
       }
     }
+    if (!rule.keyLevel && rule.requires.some((scope) => isScopeDenied(snapshot, scope))) {
+      skipped.push({ ruleId: rule.id, reason: 'scope-not-granted' })
+      continue
+    }
 
     // Per-rule error containment: a throwing check() becomes an info finding.
     // Provenance chokepoint: every finding is stamped with the
@@ -188,7 +215,7 @@ export function runRules(
     // malformed finding (e.g. a spread of null) becomes a plain-language info
     // finding naming the rule — never a NaN score or a raw TypeError downstream.
     try {
-      for (const candidate of rule.check(snapshot)) {
+      for (const candidate of rule.check(snapshot, ruleOptions[rule.id])) {
         const shapeError = findingShapeError(candidate)
         if (shapeError !== null) {
           findings.push(malformedFindingFinding(rule, shapeError))

@@ -22,6 +22,6 @@ See CONTRIBUTING.md for the full contributor guide.
 - [ ] `npm run typecheck` passes
 - [ ] `npm run check:bytes` passes
 - [ ] `npm run check:docs` passes (ran `npm run build` first)
-- [ ] Rule changes: updated `docs/rules.md` and, if coverage changed, `COVERAGE.md`
+- [ ] Rule changes: updated `src/rules/catalog.ts` and ran `npm run docs:rules`
 - [ ] Notable user-facing changes recorded under `## [Unreleased]` in the changelog
 - [ ] **This change keeps stripe-audit read-only — it introduces no write calls to the Stripe API**

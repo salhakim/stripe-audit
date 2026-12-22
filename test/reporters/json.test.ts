@@ -6,7 +6,7 @@ import { buildAuditResult, renderJson, renderReport } from '../../src/report'
 import type { BuildAuditResultOptions } from '../../src/report'
 import type { Finding, StripeAccountSnapshot } from '../../src/types'
 
-const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+const FIXTURE = 'test/fixtures/snapshots/all-issues@2026-12-16.endive.json'
 const loadSnap = () => JSON.parse(readFileSync(FIXTURE, 'utf8')) as StripeAccountSnapshot
 
 /** Build a demo AuditResult with a fixed auditDate for stable assertions. */
@@ -39,7 +39,7 @@ describe('renderJson — canonical machine shape', () => {
     const parsed = JSON.parse(renderJson(demoResult()))
     expect(parsed).toMatchObject({
       version: expect.any(String),
-      stripeApiVersion: '2026-06-24.dahlia',
+      stripeApiVersion: '2026-12-16.endive',
       accountMode: expect.stringMatching(/^(test|live)$/),
       auditDate: expect.any(String),
     })

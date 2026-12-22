@@ -13,7 +13,8 @@ import { readFileSync } from 'node:fs'
  */
 const STRIPE_WRITE_METHOD = /\.(create|update|del|cancel|verify|confirm|capture|attach|detach)\(/
 
-const STRIPE_SURFACE = ['src/fetcher.ts', 'src/stripe-client.ts']
+// src/mcp.ts is on the surface because it constructs a client for the `audit` tool.
+const STRIPE_SURFACE = ['src/fetcher.ts', 'src/stripe-client.ts', 'src/mcp.ts']
 
 describe('read-only guard — no Stripe write calls on the client surface', () => {
   it.each(STRIPE_SURFACE)('%s contains no write-method invocation', (file) => {

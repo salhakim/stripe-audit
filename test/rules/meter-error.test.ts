@@ -18,11 +18,16 @@ const ACTIVE_METER: SnapshotMeter = {
 }
 const INACTIVE_METER: SnapshotMeter = { ...ACTIVE_METER, id: 'mtr_2', status: 'inactive' }
 
-const listener = (events: string[], status = 'enabled'): ThinEventDestination => ({
+const listener = (
+  events: string[],
+  status = 'enabled',
+  eventsFrom: string[] | null = null,
+): ThinEventDestination => ({
   id: 'ed_1',
   name: 'sink',
   status,
   enabledEvents: events,
+  eventsFrom,
 })
 
 function snapWith(
@@ -108,5 +113,18 @@ describe('METER_ERROR_NOT_MONITORED', () => {
   it("declares requires: ['meters','event_destinations'] and derives to deep tier", () => {
     expect(METER_ERROR_NOT_MONITORED.requires).toEqual(['meters', 'event_destinations'])
     expect(isDeepRule(METER_ERROR_NOT_MONITORED)).toBe(true)
+  })
+})
+
+describe('METER_ERROR_NOT_MONITORED — events_from', () => {
+  it('counts a listener only when it receives this account\'s own events (@self or absent)', () => {
+    const fires = (eventsFrom: string[] | null) =>
+      METER_ERROR_NOT_MONITORED.check(
+        snapWith([ACTIVE_METER], [listener(['v1.billing.meter.error_report_triggered'], 'enabled', eventsFrom)]),
+      ).length
+    expect(fires(null)).toBe(0)
+    expect(fires(['@self'])).toBe(0)
+    expect(fires(['@accounts'])).toBe(1)
+    expect(fires(['@organization_members/@accounts'])).toBe(1)
   })
 })

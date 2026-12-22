@@ -9,8 +9,7 @@
 //      into a scratch copy and byte-compares — the working tree is left untouched.
 //
 //   B. Stripe API version literal  vs  the CLI's own --version
-//      `2026-06-24.dahlia` is hand-duplicated ~40x across README / COVERAGE /
-//      CHANGELOG; the real value is STRIPE_API_VERSION (src/stripe-client.ts),
+//      `2026-12-16.endive` is hand-written in README and docs/rules.md; the real value is STRIPE_API_VERSION (src/stripe-client.ts),
 //      surfaced at runtime by `stripe-audit -v`. When the SDK pin bumps, every
 //      doc copy must move with it. Any api-version-shaped literal that does not
 //      equal the canonical one is drift.
@@ -30,15 +29,19 @@ const CLI = join(ROOT, 'dist', 'cli.js')
 const RENDER = join(ROOT, 'scripts', 'render-demo-svg.mjs')
 const DEMO_SVG = join(ROOT, 'assets', 'demo.svg')
 const RULES_MD = join(ROOT, 'docs', 'rules.md')
-const API_DOCS = ['README.md', 'COVERAGE.md', 'CHANGELOG.md']
+const API_DOCS = ['README.md', 'docs/rules.md']
+// The changelog records which version each PAST release targeted, so old literals
+// there are correct. Only its newest compatibility row must match the pin.
+const CHANGELOG = join(ROOT, 'CHANGELOG.md')
+const COMPAT_HEADING = '## Stripe API compatibility'
 
-// An api-version literal in either plain (`2026-06-24.dahlia`) or shields-escaped
+// An api-version literal in either plain (`2026-12-16.endive`) or shields-escaped
 // (`2026--06--24.dahlia`) form. The channel suffix is alphanumeric.
 const API_LITERAL = /\b\d{4}--?\d{2}--?\d{2}\.[a-z0-9]+\b/gi
 const normalize = (s) => s.replace(/--/g, '-')
 
 // A rule-ID token: SCREAMING_SNAKE, underscore REQUIRED. Requiring
-// an underscore excludes non-rule ALL-CAPS (README/COVERAGE/CHANGELOG link text,
+// an underscore excludes non-rule ALL-CAPS (README/CHANGELOG link text,
 // column headers ID/SCOPE/CATEGORY/SEVERITY, prose acronyms) so rules.md can carry
 // cross-links and prose without breaking the exact-match reconcile — while still
 // pinning every real rule ID — the registry is all SCREAMING_SNAKE.
@@ -103,6 +106,16 @@ function checkApiVersion() {
         }
       })
   }
+  if (existsSync(CHANGELOG)) {
+    const compat = readFileSync(CHANGELOG, 'utf8').split(COMPAT_HEADING)[1]
+    const newest = compat?.match(API_LITERAL)?.[0]
+    if (newest !== undefined && normalize(newest) !== canonical) {
+      failures.push(
+        `CHANGELOG.md — the newest "Stripe API compatibility" row says \`${newest}\` ` +
+          `(canonical is \`${canonical}\` from \`stripe-audit -v\`).`,
+      )
+    }
+  }
   if (found === 0) {
     failures.push(
       `no Stripe API-version literals found in ${API_DOCS.join(', ')} — the drift ` +
@@ -112,7 +125,7 @@ function checkApiVersion() {
   }
 }
 
-// ── Checks C + D — every census doc's rule IDs match `--list-rules --output json` ─
+// ── Check C — the census doc's rule IDs match `--list-rules --output json` ─────
 // Promotes the CLI↔docs reconcile (was a one-time smoke check) to a standing
 // gate, using the underscore-required token shape. Consumes the
 // machine-readable `{ active, dropped }` JSON instead of scraping the
@@ -120,15 +133,10 @@ function checkApiVersion() {
 // DROPPED rules are part of the reconcile: the transparency promise is that
 // every consciously-dropped rule is documented alongside the active set.
 //
-// Check C covers docs/rules.md; Check D covers COVERAGE.md — the same reconcile
-// against a second census surface. COVERAGE.md previously had NO rule-ID gate of
-// its own, which is how a stale entry (a rule listed as dropped while the census
-// counted it elsewhere) survived two weeks and a release. One parameterized walk
-// rather than two copies: a third census doc is one array entry.
-const CENSUS_DOCS = [
-  { path: RULES_MD, name: 'docs/rules.md' },
-  { path: join(ROOT, 'COVERAGE.md'), name: 'COVERAGE.md' },
-]
+// docs/rules.md is the one census doc (its rule sections are generated, but its
+// prose is not, so a stale id in the prose is still caught here). A second census
+// doc would be one more array entry.
+const CENSUS_DOCS = [{ path: RULES_MD, name: 'docs/rules.md' }]
 
 function checkRuleCatalogue() {
   const docs = CENSUS_DOCS.filter((d) => existsSync(d.path))
@@ -168,7 +176,7 @@ function checkRuleCatalogue() {
   for (const { path, name } of docs) {
     // Reconcile: the doc's underscore-token set must EXACTLY equal the rule-ID set
     // (active ∪ dropped). Markdown link DESTINATIONS are stripped first so evidence
-    // citations like `[verdict](verify-gates/RADAR_SETUP_INTENTS.md)` can't leak
+    // citations like `[verdict](gates/RADAR_SETUP_INTENTS.md)` can't leak
     // filename tokens into the comparison — link TEXT still counts.
     const doc = readFileSync(path, 'utf8').replace(/\]\([^)]*\)/g, ']()')
     const inDoc = new Set(doc.match(RULE_ID) ?? [])

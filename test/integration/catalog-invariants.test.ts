@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { runRules, isDeepRule } from '../../src/engine'
 import { ALL_RULES, RULE_MAP, deepRules } from '../../src/rules/index'
 import type { Finding, RuleScope, StripeAccountSnapshot } from '../../src/types'
@@ -27,15 +27,19 @@ const EXPECTED_DEEP_IDS = new Set([
   'TRIAL_WITHOUT_PAYMENT_COLLECTION',
   'SUBSCRIPTIONS_PAST_DUE_ACCUMULATING',
   'SUBSCRIPTION_COLLECTION_PAUSED',
+  'SUBSCRIPTIONS_PAUSED',
+  'SUBSCRIPTION_INVOICE_FINALIZATION_FAILED',
   'METER_ERROR_NOT_MONITORED',
   'HIGH_PERCENT_COUPON',
   'HIGH_AMOUNT_COUPON',
   'FOREVER_COUPON_STILL_VALID',
+  'PAUSE_ON_FAILURE_WILL_CANCEL',
+  'COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS',
 ])
 
 /**
  * Rule IDs that must NOT appear in ALL_RULES right now: permanent drops
- * (COVERAGE.md non-goals + src/rules/dropped.ts) plus planned deep rules that
+ * (docs/rules.md not-built list + src/rules/dropped.ts) plus planned deep rules that
  * have not landed yet — those move to EXPECTED_DEEP_IDS as they ship.
  * (API_VERSION_OUTDATED was dropped during early scoping.)
  */
@@ -54,17 +58,24 @@ const DROPPED_IDS = [
   'NO_RECEIPT_EMAIL',
   'INVOICE_FOOTER_EMPTY',
   'CUSTOMER_DEFAULT_CURRENCY_MISSING',
-  // Residuals that were tracked only in COVERAGE prose until v0.3 landed them in
+  // Residuals that were tracked only in census prose until v0.3 landed them in
   // the registry proper — the drift class Check D now guards against.
   'STRIPE_VERSION_ECHO',
   'INVOICE_WINDOW_NOT_USED',
+  // Retired in v0.4: Stripe always returns tax settings, so it could never fire honestly.
+  'TAX_NOT_ENABLED',
   // RADAR_SETUP_INTENTS_NOT_ENABLED is a PERMANENT drop (verify-gate DROPPED,
-  // docs/verify-gates/RADAR_SETUP_INTENTS.md + src/rules/dropped.ts).
+  // the RADAR_SETUP_INTENTS readability verify-gate + src/rules/dropped.ts).
   'RADAR_SETUP_INTENTS_NOT_ENABLED',
 ]
 
 const loadSnap = (p: string) => JSON.parse(readFileSync(p, 'utf8')) as StripeAccountSnapshot
 const findingsFor = (p: string): Finding[] => runRules(loadSnap(p), ALL_RULES).findings
+
+/** Every committed snapshot fixture (the golden harness discovers the same set). */
+const ALL_SNAPSHOT_FIXTURES = readdirSync('test/fixtures/snapshots')
+  .filter((f) => f.endsWith('.json'))
+  .map((f) => `test/fixtures/snapshots/${f}`)
 
 describe('catalog-invariants — ALL_RULES contract', () => {
   it('has no duplicate IDs and a RULE_MAP entry for each rule', () => {
@@ -122,39 +133,18 @@ describe('catalog-invariants — ALL_RULES contract', () => {
   })
 
   it('every rule has a clean fixture (clean → 0) and a trigger fixture (fires on a committed golden fixture)', () => {
-    expect(findingsFor('test/fixtures/snapshots/clean-account@2026-06-24.dahlia.json')).toEqual([])
-    expect(findingsFor('test/fixtures/snapshots/deep-all-clean@2026-06-24.dahlia.json')).toEqual([])
-    const triggered = new Set<string>([
-      ...findingsFor('test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/edge@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      // Deep trigger fixtures — one per built deep rule.
-      ...findingsFor('test/fixtures/snapshots/classic-billing-mode@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/trial-missing-payment-method@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/subscription-collection-paused@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/subscriptions-past-due@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/meters-no-thin-destination@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/high-percent-coupon@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/high-amount-coupon@2026-06-24.dahlia.json').map((f) => f.ruleId),
-      ...findingsFor('test/fixtures/snapshots/forever-coupon@2026-06-24.dahlia.json').map((f) => f.ruleId),
-    ])
+    expect(findingsFor('test/fixtures/snapshots/clean-account@2026-12-16.endive.json')).toEqual([])
+    expect(findingsFor('test/fixtures/snapshots/deep-all-clean@2026-12-16.endive.json')).toEqual([])
+    // Every committed snapshot fixture is a trigger source (base fixtures plus one
+    // trigger fixture per deep or mutually-exclusive rule), discovered, not listed.
+    const triggered = new Set<string>(ALL_SNAPSHOT_FIXTURES.flatMap((p) => findingsFor(p).map((f) => f.ruleId)))
     for (const rule of ALL_RULES) {
       expect(triggered.has(rule.id)).toBe(true)
     }
   })
 
   it('every emitted finding is schema-complete', () => {
-    const findings = [
-      ...findingsFor('test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/edge@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/classic-billing-mode@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/trial-missing-payment-method@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/subscription-collection-paused@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/subscriptions-past-due@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/meters-no-thin-destination@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/high-percent-coupon@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/high-amount-coupon@2026-06-24.dahlia.json'),
-      ...findingsFor('test/fixtures/snapshots/forever-coupon@2026-06-24.dahlia.json'),
-    ]
+    const findings = ALL_SNAPSHOT_FIXTURES.flatMap((p) => findingsFor(p))
     expect(findings.length).toBeGreaterThan(0)
     const severities = new Set(['critical', 'high', 'medium', 'low', 'info'])
     for (const f of findings) {

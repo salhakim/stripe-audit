@@ -5,7 +5,8 @@ import { ALL_RULES } from '../src/rules/index'
 import type { StripeAccountSnapshot, Rule, Finding, RuleScope, Severity } from '../src/types'
 
 /** The bundled all-issues golden fixture (suffix == STRIPE_API_VERSION). */
-const ALL_ISSUES_FIXTURE = 'test/fixtures/snapshots/all-issues@2026-06-24.dahlia.json'
+const ALL_ISSUES_FIXTURE = 'test/fixtures/snapshots/all-issues@2026-12-16.endive.json'
+const EDGE_FIXTURE = 'test/fixtures/snapshots/edge@2026-12-16.endive.json'
 
 /** Build a minimal valid snapshot; override per test. */
 function makeSnapshot(overrides: Partial<StripeAccountSnapshot> = {}): StripeAccountSnapshot {
@@ -25,7 +26,7 @@ function makeSnapshot(overrides: Partial<StripeAccountSnapshot> = {}): StripeAcc
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null },
+    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
@@ -184,23 +185,31 @@ describe('runRules', () => {
 })
 
 describe('isDeepRule', () => {
-  it('is true iff a required region is one of the deep-5', () => {
+  it('is true iff a required region is a deep one (event destinations are base since v0.4)', () => {
     expect(isDeepRule({ requires: ['account', 'prices'] } as Rule)).toBe(false)
     expect(isDeepRule({ requires: ['account', 'subscriptions'] } as Rule)).toBe(true)
-    expect(isDeepRule({ requires: ['event_destinations'] } as Rule)).toBe(true)
+    expect(isDeepRule({ requires: ['event_destinations'] } as Rule)).toBe(false)
+    expect(isDeepRule({ requires: ['meters', 'event_destinations'] } as Rule)).toBe(true)
     expect(isDeepRule({ requires: ['coupons'] } as Rule)).toBe(true)
   })
 })
 
-describe('engine over the all-issues golden fixture — all severity bands', () => {
-  const ALL_BANDS: Severity[] = ['critical', 'high', 'medium', 'low', 'info']
+describe('engine over the all-issues + edge golden fixtures — all severity bands', () => {
+  // Since v0.4 no core rule is `critical` (the review lowered the last two), so the
+  // bands are the ones the core catalog can emit, derived from the registry.
+  const CATALOG_BANDS = [...new Set(ALL_RULES.map((r) => r.severity))]
 
-  // The it-name spells the bands in order ("critical, high, medium, low, info") so a
-  // verbose run (vitest --reporter=verbose) can confirm coverage from the test name.
-  it('fires at least one finding in every severity band (critical, high, medium, low, info)', () => {
-    const snap = JSON.parse(readFileSync(ALL_ISSUES_FIXTURE, 'utf8')) as StripeAccountSnapshot
-    const present = new Set(runRules(snap, ALL_RULES).findings.map((f) => f.severity))
-    const missing = ALL_BANDS.filter((b) => !present.has(b))
+  it('fires at least one finding in every severity band the core catalog uses (high, medium, low, info)', () => {
+    expect([...CATALOG_BANDS].sort()).toEqual(['high', 'info', 'low', 'medium'])
+    // The only info rule (RESTRICTED_KEY_PERMISSION_PROBE) needs a refused region, which
+    // all-issues does not have; the edge fixture refuses tax, so the union covers every band.
+    const present = new Set(
+      [ALL_ISSUES_FIXTURE, EDGE_FIXTURE].flatMap((path) => {
+        const snap = JSON.parse(readFileSync(path, 'utf8')) as StripeAccountSnapshot
+        return runRules(snap, ALL_RULES).findings.map((f) => f.severity)
+      }),
+    )
+    const missing = CATALOG_BANDS.filter((b) => !present.has(b))
     expect(missing).toEqual([])
   })
 
@@ -210,5 +219,67 @@ describe('engine over the all-issues golden fixture — all severity bands', () 
     const fired = runRules(snap, ALL_RULES).findings
     expect(fired.length).toBeGreaterThan(0)
     for (const f of fired) expect(known.has(f.ruleId)).toBe(true)
+  })
+})
+
+describe('runRules — a refused base region is skipped, never judged', () => {
+  // The fetcher fills a refused region with an empty fallback. Before v0.4, rules read
+  // that fallback and reported high findings about data the key could not see.
+  const refused = (['account', 'webhook_endpoints', 'prices', 'billing_portal', 'tax'] as const).map(
+    (scope) => ({ scope, granted: false }),
+  )
+
+  it('a key that can read nothing yields only the coverage note, on empty fallbacks', () => {
+    const base = makeSnapshot({ taxSettings: null, scopeProbe: refused })
+    const snapshot = { ...base, account: { ...base.account, chargesEnabled: false } }
+    const { findings, skipped } = runRules(snapshot, ALL_RULES)
+    expect(findings.map((f) => f.ruleId)).toEqual(['RESTRICTED_KEY_PERMISSION_PROBE'])
+    expect(skipped).toContainEqual({ ruleId: 'ACCOUNT_CHARGES_DISABLED', reason: 'scope-not-granted' })
+    expect(skipped).toContainEqual({ ruleId: 'NO_CUSTOMER_PORTAL', reason: 'scope-not-granted' })
+  })
+
+  it('refusing one region leaves rules over the others running', () => {
+    const snapshot = makeSnapshot({ scopeProbe: [{ scope: 'tax', granted: false }] })
+    const { findings, skipped } = runRules(snapshot, ALL_RULES)
+    expect(findings.map((f) => f.ruleId)).toContain('UNBRANDED_RECEIPTS')
+    expect(skipped.filter((s) => s.reason === 'scope-not-granted').map((s) => s.ruleId)).toEqual([
+      'PRICE_TAX_BEHAVIOR_UNSPECIFIED',
+      'DEFAULT_TAX_BEHAVIOR_UNSET',
+      'TAX_SETTINGS_PENDING',
+      'TAX_NO_ACTIVE_REGISTRATIONS',
+      'TAX_HEAD_OFFICE_INCOMPLETE',
+    ])
+  })
+
+  it('a scope with no probe entry (products) counts as not refused', () => {
+    const rule = makeRule({ requires: ['products'], check: () => [makeFinding()] })
+    expect(runRules(makeSnapshot(), [rule]).findings).toHaveLength(1)
+  })
+
+  it('a deep rule that also needs a refused base region is skipped', () => {
+    const rule = makeRule({ requires: ['subscriptions', 'prices'], check: () => [makeFinding()] })
+    const snapshot = makeSnapshot({
+      auditScope: 'deep',
+      scopeProbe: [
+        { scope: 'subscriptions', granted: true },
+        { scope: 'prices', granted: false },
+      ],
+    })
+    expect(runRules(snapshot, [rule]).skipped).toEqual([{ ruleId: 'TEST_RULE', reason: 'scope-not-granted' }])
+  })
+})
+
+describe('runRules — ruleOptions', () => {
+  it('passes each rule its own options, keyed by id', () => {
+    const seen: unknown[] = []
+    const rule = makeRule({
+      check: (_snapshot, options) => {
+        seen.push(options)
+        return []
+      },
+    })
+    runRules(makeSnapshot(), [rule], undefined, { TEST_RULE: { threshold: 3 }, OTHER: { threshold: 9 } })
+    runRules(makeSnapshot(), [rule])
+    expect(seen).toEqual([{ threshold: 3 }, undefined])
   })
 })

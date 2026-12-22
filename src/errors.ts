@@ -15,14 +15,23 @@
  */
 import Stripe from 'stripe'
 import { redact } from './key'
-import { buildRestrictedKeyLink } from './deep-link'
+import { buildRestrictedKeyLink, describePermission } from './deep-link'
+
+/** Shown when every region was refused: nothing was audited, so there is no report. */
+export function nothingReadableMessage(key?: string): string {
+  const shown = key ? ` (${redact(key)})` : ''
+  return [
+    `stripe-audit: permission denied — the key${shown} could not read any region, so nothing was audited.`,
+    ...fixBlock(),
+  ].join('\n')
+}
 
 /** The shared "create a correctly-scoped key" fix block: deep link + the 6 read scopes. */
 function fixBlock(): string[] {
   const link = buildRestrictedKeyLink()
   return [
     `Create a read-only restricted key with Read on exactly these ${link.scopes.length} scopes (everything else: None):`,
-    `  ${link.scopes.join(', ')}`,
+    `  ${link.scopes.map(describePermission).join(', ')}`,
     `  ${link.url}`,
   ]
 }

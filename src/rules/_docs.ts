@@ -16,12 +16,14 @@ export const DOCS = {
   // webhooks
   webhooks: 'https://docs.stripe.com/webhooks',
   webhookEndpoints: 'https://docs.stripe.com/api/webhook_endpoints',
-  webhookBestPractices: 'https://docs.stripe.com/webhooks/best-practices',
+  webhookVersioning: 'https://docs.stripe.com/webhooks/versioning',
+  manageWebhooks: 'https://docs.stripe.com/events/manage-webhook-endpoints',
   // api version
   apiVersions: 'https://docs.stripe.com/upgrades',
   // customer portal
   customerPortal: 'https://docs.stripe.com/customer-management',
   portalConfiguration: 'https://docs.stripe.com/api/customer_portal/configuration',
+  customerPortalIntegrate: 'https://docs.stripe.com/customer-management/integrate-customer-portal',
   // pricing / catalog
   prices: 'https://docs.stripe.com/api/prices',
   products: 'https://docs.stripe.com/api/products',
@@ -30,17 +32,27 @@ export const DOCS = {
   tax: 'https://docs.stripe.com/tax',
   taxSettings: 'https://docs.stripe.com/api/tax/settings',
   taxSetup: 'https://docs.stripe.com/tax/set-up',
+  taxBehavior: 'https://docs.stripe.com/tax/products-prices-tax-codes-tax-behavior',
+  taxSettingsApi: 'https://docs.stripe.com/tax/settings-api',
+  taxRegistrations: 'https://docs.stripe.com/tax/registering',
   // subscriptions (deep region)
   subscriptions: 'https://docs.stripe.com/api/subscriptions',
+  billingMode: 'https://docs.stripe.com/billing/subscriptions/billing-mode',
+  pauseSubscription: 'https://docs.stripe.com/billing/subscriptions/pause',
+  pauseCollection: 'https://docs.stripe.com/billing/subscriptions/pause-payment',
+  subscriptionsRequiringAttention:
+    'https://docs.stripe.com/billing/subscriptions/manage-subscriptions-requiring-attention',
   revenueRecovery: 'https://docs.stripe.com/billing/revenue-recovery',
+  pauseOnPaymentFailure:
+    'https://docs.stripe.com/billing/revenue-recovery/smart-retries/pause-on-payment-failure',
   // coupons (deep region)
   coupons: 'https://docs.stripe.com/api/coupons',
   // event destinations (v2)
-  eventDestinations: 'https://docs.stripe.com/event-destinations',
+  eventDestinations: 'https://docs.stripe.com/events/how-events-work',
   // account / security
   account: 'https://docs.stripe.com/api/accounts',
   apiKeys: 'https://docs.stripe.com/keys',
-  restrictedKeys: 'https://docs.stripe.com/keys#create-restricted-api-secret-key',
+  restrictedKeys: 'https://docs.stripe.com/keys/restricted-api-keys',
 } as const
 
 /** A valid key into the {@link DOCS} map. */

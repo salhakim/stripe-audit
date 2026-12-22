@@ -40,20 +40,25 @@ function snapWith(summary: SubscriptionSummary | null): StripeAccountSnapshot {
 }
 
 describe('BILLING_MODE_NOT_MIGRATED', () => {
-  it('fires ONE medium finding when any subscription is classic (mixed fleet)', () => {
+  it('fires ONE low finding when any subscription is classic (mixed fleet)', () => {
     const findings = BILLING_MODE_NOT_MIGRATED.check(
       snapWith({
         total: 5,
         byStatus: { active: 5 },
         byBillingMode: { classic: 2, flexible: 3 },
         byTrialEndBehavior: {},
-        pausedCollectionCount: 0,
+        pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
+        unpausableCount: 0, byUnpausableReason: {},
       }),
     )
     expect(findings).toHaveLength(1)
     const finding = findings[0]
     expect(finding.ruleId).toBe('BILLING_MODE_NOT_MIGRATED')
-    expect(finding.severity).toBe('medium')
+    expect(finding.severity).toBe('low')
+    // The real migration route; a subscription update has no billing_mode param.
+    expect(finding.remediation).toContain('POST /v1/subscriptions/:id/migrate')
+    expect(finding.remediation).toContain('Dashboard')
+    expect(finding.remediation).not.toMatch(/subscription update with/)
     expect(finding.title).toBeTruthy()
     expect(finding.description).toBeTruthy()
     expect(finding.remediation).toBeTruthy()
@@ -68,7 +73,8 @@ describe('BILLING_MODE_NOT_MIGRATED', () => {
           byStatus: { active: 3 },
           byBillingMode: { flexible: 3 },
           byTrialEndBehavior: {},
-          pausedCollectionCount: 0,
+          pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
+          unpausableCount: 0, byUnpausableReason: {},
         }),
       ),
     ).toEqual([])
@@ -86,7 +92,8 @@ describe('BILLING_MODE_NOT_MIGRATED', () => {
           byStatus: {},
           byBillingMode: {},
           byTrialEndBehavior: {},
-          pausedCollectionCount: 0,
+          pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
+          unpausableCount: 0, byUnpausableReason: {},
         }),
       ),
     ).toEqual([])

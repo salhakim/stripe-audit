@@ -30,6 +30,23 @@ export const RESTRICTED_KEY_READ_SCOPES = [
   'Tax',
 ] as const
 
+/**
+ * Stripe's own permission id for each scope name, from the API permissions reference
+ * (https://docs.stripe.com/keys/permissions-reference). The key builder's search box
+ * accepts these ids, so printing them removes any guessing about labels. `Account` has
+ * no entry: the reference does not list a permission for `GET /v1/account`.
+ */
+export const PERMISSION_IDS: Readonly<Record<string, string>> = {
+  'Webhook Endpoints': 'webhook_read',
+  Products: 'product_read',
+  Prices: 'plan_read',
+  'Customer Portal': 'customer_portal_read',
+  Tax: 'tax_settings_read',
+  Subscriptions: 'subscription_read',
+  'Billing Meters': 'billing_meter_read',
+  Coupons: 'coupon_read',
+}
+
 /** The documented Stripe Dashboard entry for creating a restricted API key. */
 export const DASHBOARD_APIKEYS_URL = 'https://dashboard.stripe.com/apikeys'
 
@@ -39,6 +56,12 @@ export interface RestrictedKeyLink {
   url: string
   /** The exact read scopes to grant (everything else: None). */
   scopes: readonly string[]
+}
+
+/** `Prices` → `Prices (plan_read)`; a name with no documented id is returned as is. */
+export function describePermission(scope: string): string {
+  const id = PERMISSION_IDS[scope]
+  return id === undefined ? scope : `${scope} (${id})`
 }
 
 /**
@@ -61,20 +84,19 @@ export function buildRestrictedKeyLink(): RestrictedKeyLink {
  * base `{url, scopes}` seam; NO query-string prefill — Stripe
  * documents no such contract).
  *
- * PROVISIONAL — pending verification against the live restricted-key builder:
- * the cached `restricted-api-keys.md` / `api-keys.md` do not
- * enumerate the builder's exact permission labels, so each NAME below is our
- * best documented mapping and a correction is a one-line edit here, never a
- * scattered rename. Keys are the engine's deep `RuleScope` ids.
+ * Keys are the engine's deep `RuleScope` ids. Each name maps to a permission id in
+ * {@link PERMISSION_IDS}, verified against Stripe's API permissions reference.
+ * `event_destinations` shares `Webhook Endpoints`: `GET /v2/core/event_destinations`
+ * is covered by `webhook_read`, so a base key can already read it.
  *
  * Radar is deliberately ABSENT: its verify-gate landed DROPPED
- * (docs/verify-gates/RADAR_SETUP_INTENTS.md) — no radar read exists, so no
+ * (the RADAR_SETUP_INTENTS readability verify-gate) — no radar read exists, so no
  * radar permission is ever requested (least privilege, S4).
  */
 export const DEEP_SCOPE_PARAMS = {
   subscriptions: 'Subscriptions',
   meters: 'Billing Meters',
-  event_destinations: 'Event Destinations',
+  event_destinations: 'Webhook Endpoints',
   coupons: 'Coupons',
 } as const
 
@@ -90,6 +112,7 @@ export type DeepScopeId = keyof typeof DEEP_SCOPE_PARAMS
 export function buildDeepRestrictedKeyLink(): RestrictedKeyLink {
   return {
     url: DASHBOARD_APIKEYS_URL,
-    scopes: [...RESTRICTED_KEY_READ_SCOPES, ...Object.values(DEEP_SCOPE_PARAMS)],
+    // Set: a deep region can share a base permission (event destinations do).
+    scopes: [...new Set<string>([...RESTRICTED_KEY_READ_SCOPES, ...Object.values(DEEP_SCOPE_PARAMS)])],
   }
 }

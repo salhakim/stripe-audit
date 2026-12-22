@@ -35,13 +35,15 @@ export type RuleScope =
   | 'prices'
   | 'billing_portal'
   | 'tax'
-  // deep-5 — `--deep` regions; never read in base mode
+  // deep-5 — `--deep` regions; never read in base mode, except event_destinations
   | 'subscriptions'
   | 'radar'
   | 'meters'
+  // Read in BASE mode since v0.4 (`webhook_read` covers it, so no new permission),
+  // and not a deep region in the engine: requiring it alone does not make a rule deep.
   | 'event_destinations'
   // 5th deep region — coupon cluster routed deep by a verify-gate verdict
-  // (docs/verify-gates/COUPON_SCOPE.md: coupons need a 7th+ RAK permission)
+  // (the COUPON_SCOPE readability verify-gate: coupons need a 7th+ RAK permission)
   | 'coupons'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -146,13 +148,54 @@ export interface SnapshotPortalConfiguration {
    * skip proration — a revenue leak the portal rules flag.
    */
   subscriptionUpdateProration: string | null
+  /**
+   * `features.subscription_update.default_allowed_updates` — what customers may
+   * change on a subscription ('price' | 'quantity' | 'promotion_code'). Empty means
+   * the portal allows no plan change, so its proration setting never applies.
+   */
+  subscriptionUpdateAllowedUpdates: string[]
+  /**
+   * `default_return_url` — the "Return to <business>" link the portal shows. null
+   * (or blank) means the portal shows no link back unless the session passes its own
+   * `return_url` (customer-portal-integrate.md).
+   */
+  defaultReturnUrl: string | null
+}
+
+/**
+ * `head_office.address` fields the head-office rule reads. A US address needs a
+ * postal code (full address or country + postal code); country alone or country +
+ * state cannot be used to calculate US tax (tax-settings-api.md).
+ */
+export interface SnapshotHeadOffice {
+  country: string | null
+  state: string | null
+  postalCode: string | null
 }
 
 /** Stripe Tax settings (`tax` scope). Status is the enum — never a boolean. */
 export interface SnapshotTaxSettings {
   status: 'active' | 'pending'
-  /** `defaults.tax_behavior` — 'inclusive' | 'exclusive' | null (no default set). */
+  /**
+   * `defaults.tax_behavior` — 'inclusive' | 'exclusive' | 'inferred_by_currency' |
+   * null (no default set). Any non-null value applies to every price that leaves
+   * its own `tax_behavior` unspecified.
+   */
   defaultTaxBehavior: string | null
+  /**
+   * `defaults.provider` — 'stripe', or the third-party tax app that calculates tax
+   * for this account ('avalara' | 'anrok' | 'sphere').
+   */
+  provider: string
+  /** `head_office.address` (country / state / postal code), or null when unset. */
+  headOffice: SnapshotHeadOffice | null
+  /**
+   * Whether `GET /v1/tax/registrations?status=active` returned at least one
+   * registration. Read with the same `tax_settings_read` permission. null when the
+   * list could not be read (refused, or not served), so the registration rule is
+   * skipped rather than guessed. Only a boolean is kept — never the registrations.
+   */
+  hasActiveRegistration: boolean | null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -173,28 +216,65 @@ export interface SubscriptionSummary {
   byStatus: Record<string, number>
   /**
    * Count per `billing_mode.type` ('classic' | 'flexible' — verify-gate verdict,
-   * docs/verify-gates/BILLING_MODE.md). Aggregate counts only: rules need "any
+   * the BILLING_MODE readability verify-gate). Aggregate counts only: rules need "any
    * classic?", never the per-subscription list, so large fleets stay bounded.
    */
   byBillingMode: Record<string, number>
   /**
-   * Count of `status: 'trialing'` subscriptions per
+   * Count of `status: 'trialing'` subscriptions with NO subscription-level payment
+   * method (`default_payment_method` and `default_source` both null), per
    * `trial_settings.end_behavior.missing_payment_method` — 'cancel' |
    * 'create_invoice' | 'pause' (verify-gate verdict,
-   * docs/verify-gates/TRIAL_END_BEHAVIOR.md). A trialing subscription whose
-   * `trial_settings` is null is bucketed as `create_invoice`, so an unset
-   * setting can never manufacture an at-risk count. Same bounded aggregate
-   * shape as {@link byBillingMode}: counts only, never the subscription list.
+   * the TRIAL_END_BEHAVIOR readability verify-gate). A trial that already has a payment
+   * method is not counted: the setting only applies when none is attached. The
+   * customer-level default payment method is not read (that needs every customer),
+   * so a counted subscription may still be covered by one. A trialing subscription
+   * whose `trial_settings` is null is bucketed as `create_invoice`, so an unset
+   * setting can never manufacture an at-risk count. Same bounded aggregate shape
+   * as {@link byBillingMode}: counts only, never the subscription list.
    */
   byTrialEndBehavior: Record<string, number>
   /**
    * How many subscriptions carry a non-null `pause_collection` (verify-gate
-   * verdict, docs/verify-gates/PAUSE_COLLECTION.md). A count rather than a
+   * verdict, the PAUSE_COLLECTION readability verify-gate). A count rather than a
    * status bucket precisely BECAUSE Stripe leaves the status unchanged while
    * collection is paused — a paused subscription still reads `active`, so
    * {@link byStatus} can never surface it.
    */
   pausedCollectionCount: number
+  /**
+   * The subset of {@link pausedCollectionCount} with no `resumes_at`. Stripe keeps
+   * those paused until someone unsets `pause_collection` by hand.
+   */
+  pausedIndefinitelyCount: number
+  /**
+   * Count of `status: 'paused'` subscriptions per
+   * `status_details.paused.subscription.type` (verify-gate verdict,
+   * the SUBSCRIPTION_PAUSED readability verify-gate). A paused subscription with no
+   * readable reason is bucketed as 'unknown'. Unlike `pause_collection`, these
+   * generate no invoices at all.
+   */
+  byPauseReason: Record<string, number>
+  /**
+   * How many subscriptions carry `collection_details.requires_attention` — their
+   * latest invoice failed to finalize, so it cannot be paid (verify-gate verdict,
+   * the INVOICE_FINALIZATION readability verify-gate). The status does not change, so
+   * {@link byStatus} cannot show it.
+   */
+  finalizationFailedCount: number
+  /**
+   * How many `active` / `past_due` / `trialing` subscriptions Stripe could not pause
+   * after a failed payment (pause-on-payment-failure, subscription-pause-payment.md
+   * "Subscriptions you can't pause"): classic billing mode, `send_invoice`, an
+   * attached schedule, or a billing schedule. Each subscription counts once. An
+   * active trial is not a reason here: it ends before any renewal payment can fail.
+   */
+  unpausableCount: number
+  /**
+   * {@link unpausableCount} split by reason ('classic' | 'send_invoice' | 'schedule' |
+   * 'billing_schedule'). A subscription with two reasons counts in both buckets.
+   */
+  byUnpausableReason: Record<string, number>
 }
 
 /** v0.2 — a Billing Meter (drives METER_ERROR_NOT_MONITORED). */
@@ -205,12 +285,18 @@ export interface SnapshotMeter {
   eventName: string
 }
 
-/** v0.2 — a v2 event destination / "thin event" sink. */
+/** A v2 event destination / "thin event" sink. Read in base mode since v0.4. */
 export interface ThinEventDestination {
   id: string
   name: string
   status: string
   enabledEvents: string[]
+  /**
+   * `events_from` — whose events reach this destination: '@self' (the owning
+   * account) and/or '@accounts' / '@organization_members' variants. null when
+   * the field is absent, which Stripe treats as the owning account.
+   */
+  eventsFrom: string[] | null
 }
 
 /** v0.2 — Radar configuration projection (drives RADAR_SETUP_INTENTS_NOT_ENABLED). */
@@ -239,11 +325,16 @@ export interface SnapshotCoupon {
    * null when it is unscoped (i.e. applies to everything). Stripe's linkage is
    * product-level; there is NO coupon→price linkage, which is why
    * `COUPON_FOREVER_ON_ALL_PRICES` stays a permanent non-goal. `applies_to` is an
-   * optional plain object on the Coupon (never an ID reference), so both an
-   * absent property and an explicit null mean "unscoped" and NO `expand` slot is
-   * spent fetching it.
+   * includable field: the list call expands it, since the API omits it otherwise.
+   * Both an absent property and an explicit null mean "unscoped".
    */
   appliesToProducts: string[] | null
+  /**
+   * `currency_options.<currency>.amount_off` — the per-currency fixed amounts of a
+   * multi-currency amount coupon, keyed by lowercase ISO code (minor units). Empty
+   * for a percent coupon or a single-currency one.
+   */
+  amountOffByCurrency: Record<string, number>
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -254,6 +345,13 @@ export interface SnapshotCoupon {
 export interface ScopeGrant {
   scope: RuleScope
   granted: boolean
+  /**
+   * Set (true) when the region was not refused but Stripe answered 404 for its
+   * endpoint — the endpoint is not served for this account or environment (e.g.
+   * stripe-mock and `GET /v2/core/event_destinations`). `granted` is false, so
+   * rules that require the region are skipped, but there is no permission to grant.
+   */
+  unavailable?: boolean
 }
 
 /**
@@ -269,8 +367,8 @@ export interface StripeAccountSnapshot {
   /**
    * Whether the key that produced this snapshot is a TEST or LIVE key, derived
    * LOCALLY from the key prefix (`detectKeyMode`), never from a live API field
-   * like `charges_enabled`. Rules that read it (e.g. WEBHOOK_INSECURE_URL) declare
-   * `requires: ['account']` — it is key-derived but account-associated.
+   * like `charges_enabled`. It is known even when every read scope was denied, so
+   * reading it does NOT oblige a rule to declare `requires: ['account']`.
    */
   accountMode: 'test' | 'live'
 
@@ -288,15 +386,20 @@ export interface StripeAccountSnapshot {
   webhookEndpoints: SnapshotWebhookEndpoint[]
   prices: SnapshotPrice[]
   portalConfigurations: SnapshotPortalConfiguration[]
-  /** Stripe Tax settings, or null when tax is not enabled / the scope was denied. */
+  /** Stripe Tax settings, or null when the `tax` scope was denied. (Stripe always returns the object; an account that never set up tax reads `pending`.) */
   taxSettings: SnapshotTaxSettings | null
+  /**
+   * v2 event destinations — read in base mode since v0.4. null when the region was
+   * refused or Stripe does not serve the endpoint (see `scopeProbe`); [] when read
+   * and empty.
+   */
+  thinEventDestinations: ThinEventDestination[] | null
 
   // ── deep-region seams (null in base mode; v0.2 fills them under `--deep`) ──
   subscriptionSummary: SubscriptionSummary | null
   meters: SnapshotMeter[] | null
-  thinEventDestinations: ThinEventDestination[] | null
   radarSettings: RadarSettings | null
-  /** Coupon cluster — routed deep (docs/verify-gates/COUPON_SCOPE.md). */
+  /** Coupon cluster — routed deep (the COUPON_SCOPE readability verify-gate). */
   coupons: SnapshotCoupon[] | null
 
   /** Which scopes the key actually granted, derived from caught fetch errors. */
@@ -345,9 +448,9 @@ export type Category = (typeof CATEGORIES)[number]
 /**
  * Per-rule configuration passed as the optional 2nd arg to `check()`.
  *
- * A v0.2 seam — `resolveRules` merges defaults + user config into this
- * bag and feeds it to every rule. Core rules ignore it (the param is optional),
- * so a `check(snapshot)` literal still satisfies the `Rule` type.
+ * Comes from the config file's `ruleOptions` map, keyed by rule id, and is passed
+ * by the engine. Rules that take no options ignore it (the param is optional), so a
+ * `check(snapshot)` literal still satisfies the `Rule` type.
  */
 export type RuleOptions = Record<string, unknown>
 
@@ -385,5 +488,11 @@ export interface Rule {
   severity: Severity
   category: Category
   requires: RuleScope[]
+  /**
+   * True for a rule about the KEY rather than about what the key can read. The
+   * engine runs it even when a region in `requires` was denied; every other rule is
+   * skipped in that case, because it would be judging data the audit never saw.
+   */
+  keyLevel?: boolean
   check: (snapshot: StripeAccountSnapshot, options?: RuleOptions) => Finding[]
 }

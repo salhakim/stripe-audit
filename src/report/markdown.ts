@@ -12,10 +12,11 @@
  * Pure: no key material, no network. The result carries no Stripe key, so the
  * output can never leak one.
  */
-import { describeFilter } from './result'
+import { describeDenied, describeFilter, scoreQualifier } from './result'
 import { escapeMd } from './escape'
 import type { AuditResult, BaselineDelta } from './result'
 import type { Finding, Severity } from '../types'
+import { groupFindings, describeSample } from './group'
 
 /** Severity render order, worst → mildest. */
 const SEVERITY_ORDER: readonly Severity[] = ['critical', 'high', 'medium', 'low', 'info']
@@ -51,26 +52,13 @@ function mdUrl(url: string): string | null {
   return url.replace(/[()<> ]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
 }
 
-/** Group active findings by severity, preserving input order within a band. */
-function bySeverity(findings: readonly Finding[]): Record<Severity, Finding[]> {
-  const groups: Record<Severity, Finding[]> = {
-    critical: [],
-    high: [],
-    medium: [],
-    low: [],
-    info: [],
-  }
-  for (const finding of findings) groups[finding.severity].push(finding)
-  return groups
-}
-
 /** The score/grade header + run-meta line. */
 function renderHeader(result: AuditResult): string[] {
   const { summary } = result
   return [
     '# Stripe Audit Report',
     '',
-    `**Score: ${summary.score} / 100 — Grade ${summary.grade}${result.filter ? ' (filtered)' : ''}**`,
+    `**Score: ${summary.score} / 100 — Grade ${summary.grade}${scoreQualifier(result)}**`,
     '',
     `Stripe API \`${result.stripeApiVersion}\` · account \`${result.accountMode}\` · ${result.auditDate}`,
     '',
@@ -116,8 +104,11 @@ function renderCoverage(result: AuditResult): string[] {
       '',
     )
   }
+  if (result.denied) {
+    lines.push(`> ⚠️ **Coverage: PARTIAL** — ${describeDenied(result, (r) => `\`${r}\``)}`, '')
+  }
   if (result.truncated.length === 0) {
-    if (!result.filter) lines.push('_Full audit — every region scanned within limits._', '')
+    if (!result.filter && !result.denied) lines.push('_Full audit — every region scanned within limits._', '')
     return lines
   }
   const regions = result.truncated.map((r) => `\`${r}\``).join(', ')
@@ -135,25 +126,35 @@ function renderFindings(result: AuditResult): string[] {
     lines.push('No active findings — your billing configuration looks healthy. 🎉', '')
     return lines
   }
-  const groups = bySeverity(result.findings)
+  // One section per rule: a rule that hit 200 prices is one section with a count,
+  // so it can't bury the other problems. JSON output keeps every finding.
+  const grouped = groupFindings(result.findings)
   for (const severity of SEVERITY_ORDER) {
-    const findings = groups[severity]
-    if (findings.length === 0) continue
-    lines.push(`### ${SEVERITY_EMOJI[severity]} ${SEVERITY_LABEL[severity]} (${findings.length})`, '')
-    for (const finding of findings) {
+    const inBand = grouped.filter((g) => g.severity === severity)
+    if (inBand.length === 0) continue
+    const findingCount = inBand.reduce((n, g) => n + g.count, 0)
+    const label =
+      findingCount === inBand.length
+        ? `${SEVERITY_LABEL[severity]} (${findingCount})`
+        : `${SEVERITY_LABEL[severity]} (${inBand.length} rules, ${findingCount} findings)`
+    lines.push(`### ${SEVERITY_EMOJI[severity]} ${label}`, '')
+    for (const group of inBand) {
+      const finding = group.findings[0] as Finding
       // Lead with the human/$ consequence (the title), not the bare rule id.
       // Every account-derived field is escaped at this reporter boundary.
-      lines.push(`#### ${escapeMd(finding.title)}`)
+      lines.push(`#### ${escapeMd(group.title)}`)
       lines.push('')
       lines.push(escapeMd(finding.description))
+      const sample = describeSample(group)
+      if (sample !== '') lines.push('', `_Affects ${group.count}: ${escapeMd(sample)}._`)
       if (finding.estimatedImpact) lines.push('', `_Impact: ${escapeMd(finding.estimatedImpact)}_`)
-      lines.push('', `**Fix:** ${escapeMd(finding.remediation)}`)
+      lines.push('', `**Fix:** ${escapeMd(group.remediation)}`)
       // Scheme-guard the docs link: a non-http(s) docsUrl renders as inert text.
-      const docs = mdUrl(finding.docsUrl)
+      const docs = mdUrl(group.docsUrl)
       const docsPart = docs
         ? `[Stripe docs](${docs})`
-        : `Stripe docs: ${escapeMd(finding.docsUrl)}`
-      lines.push('', `${docsPart} · rule \`${escapeMd(finding.ruleId)}\``)
+        : `Stripe docs: ${escapeMd(group.docsUrl)}`
+      lines.push('', `${docsPart} · rule \`${escapeMd(group.ruleId)}\``)
       lines.push('')
     }
   }

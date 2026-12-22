@@ -2,7 +2,7 @@
 #
 # NORMALLY the package.json `files` allowlist governs the tarball and this
 # file is inert for top-level selection (a root .npmignore does NOT override
-# `files`; cached: learnings/stack-documentation/cli/npm-packaging.md:17).
+# `files`; see https://docs.npmjs.com/cli/configuring-npm/package-json#files).
 #
 # Its load-bearing role is the FALLBACK: if `files` is ever removed, npm
 # consults the root .npmignore INSTEAD OF .gitignore — so a missing or
@@ -40,6 +40,7 @@ templates/
 ARCHITECTURE.md
 GENERICIZATION.md
 docs/approved-plans/
+docs/maintainers/
 docs/missions/
 docs/case-study/
 docs/SETTINGS-CHANGE-M6.md

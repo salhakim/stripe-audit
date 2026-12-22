@@ -18,7 +18,7 @@ function pluginRule(id: string): Rule {
 }
 
 const cleanSnapshot = () =>
-  JSON.parse(readFileSync('test/fixtures/snapshots/clean-account@2026-06-24.dahlia.json', 'utf8')) as StripeAccountSnapshot
+  JSON.parse(readFileSync('test/fixtures/snapshots/clean-account@2026-12-16.endive.json', 'utf8')) as StripeAccountSnapshot
 
 describe('resolveRules — core-only (default, zero plugins)', () => {
   it('returns exactly ALL_RULES (same length and same ids) for an empty/absent config', () => {

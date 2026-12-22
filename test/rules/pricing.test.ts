@@ -54,7 +54,7 @@ function makeSnapshot(prices: SnapshotPrice[]): StripeAccountSnapshot {
     webhookEndpoints: [],
     prices,
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null },
+    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
@@ -66,9 +66,9 @@ function makeSnapshot(prices: SnapshotPrice[]): StripeAccountSnapshot {
 }
 
 describe('pricingRules — requires contract', () => {
-  it('every rule declares a non-empty requires over base regions ⊆ {products, prices}', () => {
+  it('every rule declares a non-empty requires over base regions ⊆ {products, prices, tax}', () => {
     expect(pricingRules).toHaveLength(8)
-    const allowed = new Set<RuleScope>(['products', 'prices'])
+    const allowed = new Set<RuleScope>(['products', 'prices', 'tax'])
     for (const rule of pricingRules) {
       expect(rule.requires.length).toBeGreaterThan(0)
       for (const scope of rule.requires) {
@@ -93,8 +93,12 @@ describe('ALL_PRICES_INACTIVE', () => {
   it('fires on an active product whose only price is inactive (reads inactive prices)', () => {
     const findings = ALL_PRICES_INACTIVE.check(makeSnapshot([price({ active: false })]))
     expect(findings).toHaveLength(1)
-    expect(findings[0].severity).toBe('high')
-    expect(findings[0].estimatedImpact).toBeTruthy()
+    // medium, not high: inline `price_data` prices are always inactive, so this
+    // shape is expected for integrations that price inline.
+    expect(findings[0].severity).toBe('medium')
+    expect(findings[0].estimatedImpact).toBeUndefined()
+    expect(findings[0].description).toContain('cannot be bought by price ID')
+    expect(findings[0].description).toContain('price_data')
   })
   it('returns [] when the product has at least one active price', () => {
     const snap = makeSnapshot([price({ id: 'p_old', active: false }), price({ id: 'p_new', active: true })])
@@ -116,10 +120,13 @@ describe('PRICE_ZERO_AMOUNT', () => {
 })
 
 describe('DEFAULT_PRICE_MISSING_OR_INACTIVE', () => {
-  it('fires when the product has no default price', () => {
+  it('returns [] when the product has no default price (normal for API-created products)', () => {
     expect(
       DEFAULT_PRICE_MISSING_OR_INACTIVE.check(makeSnapshot([price({ product: prod({ defaultPrice: null }) })])),
-    ).toHaveLength(1)
+    ).toEqual([])
+  })
+  it('is low severity', () => {
+    expect(DEFAULT_PRICE_MISSING_OR_INACTIVE.severity).toBe('low')
   })
   it('fires when default price points at an inactive price in the snapshot', () => {
     const snap = makeSnapshot([
@@ -138,7 +145,11 @@ describe('DEFAULT_PRICE_MISSING_OR_INACTIVE', () => {
 describe('MULTIPLE_ACTIVE_PRICES_PER_PRODUCT', () => {
   it('fires on two active prices with the same currency + cadence + amount (true duplicates)', () => {
     const snap = makeSnapshot([price({ id: 'p1' }), price({ id: 'p2' })])
-    expect(MULTIPLE_ACTIVE_PRICES_PER_PRODUCT.check(snap)).toHaveLength(1)
+    const findings = MULTIPLE_ACTIVE_PRICES_PER_PRODUCT.check(snap)
+    expect(findings).toHaveLength(1)
+    // Stripe has no "one canonical price" rule; the text must not claim one.
+    expect(findings[0].description).not.toMatch(/canonical/i)
+    expect(findings[0].description).toContain('Stripe allows this')
   })
   it('returns [] when cadence differs', () => {
     const snap = makeSnapshot([
@@ -185,8 +196,41 @@ describe('PRICE_TAX_BEHAVIOR_UNSPECIFIED', () => {
     expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: null })]))).toHaveLength(1)
     expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'unspecified' })]))).toHaveLength(1)
   })
+  it('returns [] when the account default covers the price', () => {
+    // Stripe applies the default to every price whose own behavior is unspecified.
+    for (const defaultTaxBehavior of ['inclusive', 'exclusive', 'inferred_by_currency']) {
+      const snap = {
+        ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
+        taxSettings: { status: 'active' as const, defaultTaxBehavior, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+      }
+      expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)).toEqual([])
+    }
+  })
   it('returns [] when tax behavior is exclusive/inclusive', () => {
     expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'exclusive' })]))).toEqual([])
+  })
+  it('returns [] when tax is not calculated (Stripe Tax pending, no third-party provider)', () => {
+    const snap = {
+      ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
+      taxSettings: { status: 'pending' as const, defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    }
+    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)).toEqual([])
+  })
+  it('fires for a third-party tax provider even while Stripe Tax status is pending', () => {
+    const snap = {
+      ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
+      taxSettings: { status: 'pending' as const, defaultTaxBehavior: null, provider: 'avalara', headOffice: null, hasActiveRegistration: true },
+    }
+    const findings = PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)
+    expect(findings).toHaveLength(1)
+    expect(findings[0].description).toContain('avalara')
+  })
+  it('emits one finding per price (grouping is the engine\'s job)', () => {
+    const snap = makeSnapshot([
+      price({ id: 'p1', taxBehavior: null }),
+      price({ id: 'p2', taxBehavior: 'unspecified' }),
+    ])
+    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap).map((f) => f.affectedResourceId)).toEqual(['p1', 'p2'])
   })
 })
 
@@ -210,6 +254,15 @@ describe('CROSS_CURRENCY_PRICES', () => {
       price({ id: 'p_eur', currency: 'eur' }),
     ])
     expect(CROSS_CURRENCY_PRICES.check(snap)).toHaveLength(1)
+  })
+  it('returns [] for separate per-currency prices with no extra currency_options (the pattern its fix recommends)', () => {
+    // The fetcher drops a price's own currency from currencyOptions, so a plain
+    // usd price and a plain eur price carry [] here.
+    const snap = makeSnapshot([
+      price({ id: 'p_usd', currency: 'usd', currencyOptions: [] }),
+      price({ id: 'p_eur', currency: 'eur', currencyOptions: [] }),
+    ])
+    expect(CROSS_CURRENCY_PRICES.check(snap)).toEqual([])
   })
   it('returns [] for a single base currency (currency_options alone is fine)', () => {
     const snap = makeSnapshot([price({ id: 'p_usd', currency: 'usd', currencyOptions: ['eur', 'gbp'] })])
