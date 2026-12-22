@@ -212,6 +212,10 @@ gate on a baseline, regenerate it. A key that can read nothing now exits `3`.
   test (`test/workflow-secrets-posture.test.ts`) fails CI if a workflow adds a
   `pull_request_target` / `workflow_run` trigger, widens where a secret is
   visible, or drops the environment.
+- **`zod` floor raised to `^4.6.6`.** Older zod versions can exhaust memory
+  validating oversized collections. A fresh install already resolved a fixed
+  version; the higher floor stops an older zod already in a project from being
+  reused.
 
 ## [0.3.0] — 2026-07-29
 
