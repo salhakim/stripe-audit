@@ -28,15 +28,16 @@ jobs:
     name: pre-publish smoke + provenance publish
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Protected environment: STRIPE_AUDIT_RELEASE_KEY and NPM_TOKEN are
-    # ENVIRONMENT secrets of `release`, which only `main` may deploy to and which
-    # requires a maintainer's approval — the job is not sent to a runner, and no
-    # secret is released to it, until a reviewer approves the run.
+    # Protected environment: STRIPE_AUDIT_RELEASE_KEY is an ENVIRONMENT secret of
+    # `release`, which only `main` may deploy to and which requires a
+    # maintainer's approval — the job is not sent to a runner, and no secret is
+    # released to it, until a reviewer approves the run. Publishing needs no
+    # stored npm token: npm trusts this workflow + environment via OIDC.
     # test/workflow-secrets-posture.test.ts fails CI if this posture regresses.
     environment: release
     permissions:
       contents: read
-      id-token: write # OIDC token minted for npm provenance attestation
+      id-token: write # OIDC token for npm trusted publishing + provenance
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,10 +91,10 @@ jobs:
               ;;
           esac
 
-      # Provenance publish. The npm token is sourced by secret name; setup-node's
-      # registry-url wires NODE_AUTH_TOKEN into the publish. --provenance requires
-      # the id-token:write permission above.
+      # Trusted publishing (OIDC): npm exchanges this job's id-token for a
+      # short-lived publish credential bound to this repo, release.yml and the
+      # `release` environment, so no npm token is stored anywhere. Needs npm
+      # >= 11.5.1 (Node 24 ships it) and the id-token:write permission above.
+      # Provenance is generated automatically; --provenance keeps it explicit.
       - name: publish to npm with provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: npm publish --provenance --access public

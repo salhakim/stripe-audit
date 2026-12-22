@@ -35,7 +35,6 @@ const ALLOWED: Record<string, { workflow: string; environment: string }> = {
   STRIPE_AUDIT_SMOKE_KEY: { workflow: 'weekly-smoke.yml', environment: 'smoke' },
   STRIPE_SANDBOX_SEED_KEY: { workflow: 'seed-smoke-sandbox.yml', environment: 'sandbox-seed' },
   STRIPE_AUDIT_RELEASE_KEY: { workflow: 'release.yml', environment: 'release' },
-  NPM_TOKEN: { workflow: 'release.yml', environment: 'release' },
 }
 
 const SECRET_TRIGGERS = new Set(['schedule', 'workflow_dispatch'])

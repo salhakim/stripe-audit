@@ -7,6 +7,14 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Security
+
+- **Releases publish through npm trusted publishing.** `release.yml` no longer
+  reads an npm token: npm accepts a publish only from this repository's
+  `release.yml` running in the approved `release` environment, using a
+  short-lived OIDC credential. There is no long-lived npm token to leak or
+  rotate, and the secrets test now fails CI if a workflow uses `NPM_TOKEN` again.
+
 ## [0.4.0] — 2026-12-22
 
 Stripe API **Endive**, seven new rules, and an accuracy pass over the existing ones.
