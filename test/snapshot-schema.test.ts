@@ -69,6 +69,7 @@ const validBase = {
   thinEventDestinations: null,
   radarSettings: null,
   coupons: null,
+  undeliveredEvents: null,
   scopeProbe: [{ scope: 'account', granted: true }],
   truncated: [],
 }
@@ -94,12 +95,22 @@ describe('stripeAccountSnapshotSchema', () => {
         byStatus: { active: 2, canceled: 1 },
         byBillingMode: { classic: 1, flexible: 2 },
         byTrialEndBehavior: {},
-        pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-        unpausableCount: 0, byUnpausableReason: {},
+        pausedCollectionCount: 0,
+        pausedIndefinitelyCount: 0,
+        byPauseReason: {},
+        finalizationFailedCount: 0,
+        unpausableCount: 0,
+        byUnpausableReason: {},
       },
       meters: [{ id: 'mtr_1', displayName: 'API calls', status: 'active', eventName: 'api_call' }],
       thinEventDestinations: [
-        { id: 'ed_1', name: 'sink', status: 'enabled', enabledEvents: ['*'], eventsFrom: ['@self'] },
+        {
+          id: 'ed_1',
+          name: 'sink',
+          status: 'enabled',
+          enabledEvents: ['*'],
+          eventsFrom: ['@self'],
+        },
       ],
       radarSettings: { setupIntentsProtected: true },
       coupons: [
@@ -153,7 +164,9 @@ describe('stripeAccountSnapshotSchema', () => {
   it('requires the v0.4 tax and portal fields, so an omitted one cannot silently disable a rule', () => {
     const { hasActiveRegistration: _r, ...taxWithout } = validBase.taxSettings
     void _r
-    expect(() => stripeAccountSnapshotSchema.parse({ ...validBase, taxSettings: taxWithout })).toThrow(ZodError)
+    expect(() =>
+      stripeAccountSnapshotSchema.parse({ ...validBase, taxSettings: taxWithout }),
+    ).toThrow(ZodError)
     const { defaultReturnUrl: _u, ...portalWithout } = validBase.portalConfigurations[0]
     void _u
     expect(() =>

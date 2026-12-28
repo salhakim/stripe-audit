@@ -37,6 +37,7 @@ const SCOPES: RuleScope[] = [
   'meters',
   'event_destinations',
   'coupons',
+  'events',
 ]
 
 describe('rule-metadata — registry-wide contract', () => {

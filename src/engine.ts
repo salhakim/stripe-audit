@@ -33,6 +33,7 @@ const DEEP_SCOPES: ReadonlySet<RuleScope> = new Set<RuleScope>([
   'radar',
   'meters',
   'coupons',
+  'events',
 ])
 
 /**
@@ -61,7 +62,7 @@ export interface RunResult {
   skipped: SkippedRule[]
 }
 
-/** A rule is deep iff any region it requires is one of the deep-5. Derived, never stored. */
+/** A rule is deep iff any region it requires is a deep region. Derived, never stored. */
 export function isDeepRule(rule: Rule): boolean {
   return rule.requires.some((scope) => DEEP_SCOPES.has(scope))
 }

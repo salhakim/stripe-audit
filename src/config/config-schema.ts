@@ -114,23 +114,20 @@ export type ConfigFileSettings = Omit<ConfigFile, '$schema'>
  * model the call signature; id collision + cross-rule constraints stay in
  * `resolveRules`.
  */
-const pluginRuleSchema = z.custom<import('../types').Rule>(
-  (value) => {
-    if (typeof value !== 'object' || value === null) return false
-    const rule = value as Record<string, unknown>
-    return (
-      typeof rule.id === 'string' &&
-      typeof rule.name === 'string' &&
-      (SEVERITY_VALUES as readonly string[]).includes(rule.severity as string) &&
-      (CATEGORY_VALUES as readonly string[]).includes(rule.category as string) &&
-      Array.isArray(rule.requires) &&
-      rule.requires.length > 0 &&
-      rule.requires.every((scope) => typeof scope === 'string') &&
-      typeof rule.check === 'function'
-    )
-  },
-  'each rule must be a complete Rule: string id and name, a valid severity and category, a non-empty requires list, and a check function',
-)
+const pluginRuleSchema = z.custom<import('../types').Rule>((value) => {
+  if (typeof value !== 'object' || value === null) return false
+  const rule = value as Record<string, unknown>
+  return (
+    typeof rule.id === 'string' &&
+    typeof rule.name === 'string' &&
+    (SEVERITY_VALUES as readonly string[]).includes(rule.severity as string) &&
+    (CATEGORY_VALUES as readonly string[]).includes(rule.category as string) &&
+    Array.isArray(rule.requires) &&
+    rule.requires.length > 0 &&
+    rule.requires.every((scope) => typeof scope === 'string') &&
+    typeof rule.check === 'function'
+  )
+}, 'each rule must be a complete Rule: string id and name, a valid severity and category, a non-empty requires list, and a check function')
 
 /**
  * The default-exported manifest an EXECUTABLE config must satisfy:

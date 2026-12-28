@@ -21,7 +21,7 @@ export { STRIPE_API_VERSION } from './stripe-client'
  * - `Rule` / `Finding` — the rule-author contract (a rule is a pure
  *   `check(snapshot) => Finding[]`).
  * - `Severity` / `Category` — the finding taxonomy.
- * - `RuleScope` — the data regions a rule may require (base-6 + deep-5); needed
+ * - `RuleScope` — the data regions a rule may require (base-6 + deep regions); needed
  *   to type `Rule.requires` when authoring rules.
  * - `StripeAccountSnapshot` — the read-only account view every rule receives.
  */

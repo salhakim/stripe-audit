@@ -27,6 +27,7 @@ export const SCOPE_PERMISSION: Readonly<Record<RuleScope, string | null>> = {
   meters: 'Billing Meters',
   event_destinations: 'Webhook Endpoints',
   coupons: 'Coupons',
+  events: 'Events',
 }
 
 /** Everything known about one active rule. */

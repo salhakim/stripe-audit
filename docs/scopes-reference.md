@@ -39,6 +39,15 @@ one into the key builder's search box to find the matching permission.
 | Subscriptions (`subscription_read`) | `subscriptions` (aggregate counts only — no per-customer data retained) | BILLING_MODE_NOT_MIGRATED, TRIAL_WITHOUT_PAYMENT_COLLECTION, SUBSCRIPTIONS_PAST_DUE_ACCUMULATING, SUBSCRIPTION_COLLECTION_PAUSED, SUBSCRIPTIONS_PAUSED, SUBSCRIPTION_INVOICE_FINALIZATION_FAILED, PAUSE_ON_FAILURE_WILL_CANCEL |
 | Billing Meters (`billing_meter_read`) | `meters` | METER_ERROR_NOT_MONITORED |
 | Coupons (`coupon_read`) | `coupons` | HIGH_PERCENT_COUPON, HIGH_AMOUNT_COUPON, FOREVER_COUPON_STILL_VALID, COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (also reads `prices` for product status) |
+| Events (`event_read`) | `events` (one page of undelivered events; only a count per event type is kept) | WEBHOOK_DELIVERIES_FAILING |
+
+**Events is the broadest permission on this page, so decide whether you want it.** An
+event holds a copy of the object it is about, so a key with `event_read` can read
+customer details, invoices and payments from the last 30 days. Stripe has no narrower
+permission for delivery status. stripe-audit requests only undelivered events, reads
+each one's `type`, and discards the rest: no payload reaches the report. If you would
+rather not grant it, leave it out. Every other deep rule still runs, and
+WEBHOOK_DELIVERIES_FAILING is listed as skipped.
 
 A key that cannot read a base region does not error either: the rules that need it are
 skipped (`scope-not-granted`) and `RESTRICTED_KEY_PERMISSION_PROBE` names the region.
@@ -54,6 +63,7 @@ degrades to null, the affected rules land in the report's **skipped** section
   ([Stripe support](https://support.stripe.com/questions/radar-for-setup-intents)). stripe-audit never asks for a
   Radar permission it cannot use (least privilege).
 - **Customers, Charges, PaymentIntents, Balance, Payouts** — no rule reads them.
+  (The optional Events permission above can expose copies of some of these objects.)
 - **Any write permission whatsoever** — the tool issues only list/retrieve
   calls; a guard test fails the build if a write method appears in the fetcher.
 

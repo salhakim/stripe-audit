@@ -2,7 +2,7 @@
 
 > Read-only linter for a Stripe account's billing configuration. `npx stripe-audit` reads the account with a read-only restricted key and reports revenue-losing misconfigurations as severity-ranked findings, each with a fix and a link to Stripe's documentation. It never writes to Stripe.
 
-stripe-audit 0.4.0 (Stripe API 2026-12-16.endive). 48 rules (36 run on every audit, 12 only with `--deep`).
+stripe-audit 0.5.0 (Stripe API 2026-12-16.endive). 49 rules (36 run on every audit, 13 only with `--deep`).
 
 - Try it without a key: `npx stripe-audit --demo` (sample data; exits 1 because the sample account has findings).
 - Audit an account: `STRIPE_SECRET_KEY=rk_live_… npx stripe-audit --output json`. stdout is only the report; everything else goes to stderr.

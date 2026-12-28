@@ -17,7 +17,7 @@
     },
     "deep": {
       "type": "boolean",
-      "description": "Enable deep audit mode — also reads subscriptions, meters, event destinations, and coupons (requires additional restricted-key scopes). Mirrors the --deep flag; default false."
+      "description": "Enable deep audit mode — also reads subscriptions, meters, coupons, and undelivered webhook events (requires additional restricted-key scopes). Mirrors the --deep flag; default false."
     },
     "ignore": {
       "type": "array",

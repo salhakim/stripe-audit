@@ -184,12 +184,23 @@ describe.runIf(PRESENT)('check-docs-drift.mjs — Check B (API-version literals)
   it('checks only the newest changelog compatibility row; older rows are history', () => {
     const log = (newest: string) =>
       `## [1.0.0]\n\nTargeted \`2020-01-01.oldchannel\`.\n\n## Stripe API compatibility\n\n` +
-      `| next | \`${newest}\` |\n| 1.0.0 | \`2020-01-01.oldchannel\` |\n`
+      `| next | \`${newest}\` |\n| 1.0.0 | \`2020-01-01.oldchannel\` |\n\n[1.0.0]: https://example.com\n`
     const ok = run(sandbox({ files: { 'CHANGELOG.md': log(API_VERSION) } }))
     expect(ok.status, ok.stderr).toBe(0)
     const stale = run(sandbox({ files: { 'CHANGELOG.md': log('2020-01-01.oldchannel') } }))
     expect(stale.status).toBe(1)
     expect(stale.stderr).toContain('newest "Stripe API compatibility" row')
+  })
+
+  it('fails when a released version has no compatibility row or no link reference', () => {
+    const log =
+      `## [1.1.0]\n\n## [1.0.0]\n\n## Stripe API compatibility\n\n` +
+      `| 1.0.0 | \`${API_VERSION}\` |\n\n[1.0.0]: https://example.com\n`
+    const r = run(sandbox({ files: { 'CHANGELOG.md': log } }))
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('row for 1.1.0')
+    expect(r.stderr).toContain('link reference `[1.1.0]: …`')
+    expect(r.stderr).not.toContain('1.0.0')
   })
 
   it('fails when NO literal is found at all (guard mis-targeted / docs restructured)', () => {

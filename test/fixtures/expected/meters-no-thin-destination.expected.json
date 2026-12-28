@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "METER_ERROR_NOT_MONITORED"
-  ]
+  "expectedRuleIds": ["METER_ERROR_NOT_MONITORED"]
 }

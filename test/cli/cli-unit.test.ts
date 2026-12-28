@@ -7,7 +7,13 @@ import * as stripeClientModule from '../../src/stripe-client'
 import * as fetcherModule from '../../src/fetcher'
 import { ALL_RULES } from '../../src/rules/index'
 import { DROPPED_RULES } from '../../src/rules/dropped'
-import { EXIT_CONFIG, EXIT_RUNTIME, EXIT_OK, EXIT_FINDINGS, DEFAULT_FAIL_ON } from '../../src/exit-codes'
+import {
+  EXIT_CONFIG,
+  EXIT_RUNTIME,
+  EXIT_OK,
+  EXIT_FINDINGS,
+  DEFAULT_FAIL_ON,
+} from '../../src/exit-codes'
 import type { StripeAccountSnapshot } from '../../src/types'
 import allIssues from '../fixtures/snapshots/all-issues@2026-12-16.endive.json'
 
@@ -52,18 +58,14 @@ async function drive(args: string[]): Promise<RunResult> {
   const err: string[] = []
   const prevExitCode = process.exitCode
   process.exitCode = undefined
-  const outSpy = vi
-    .spyOn(process.stdout, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      out.push(String(chunk))
-      return true
-    }) as typeof process.stdout.write)
-  const errSpy = vi
-    .spyOn(process.stderr, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      err.push(String(chunk))
-      return true
-    }) as typeof process.stderr.write)
+  const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+    out.push(String(chunk))
+    return true
+  }) as typeof process.stdout.write)
+  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+    err.push(String(chunk))
+    return true
+  }) as typeof process.stderr.write)
   try {
     await cli.buildProgram().parseAsync(args, { from: 'user' })
   } finally {
@@ -88,10 +90,14 @@ afterEach(() => {
 
 describe('resolveKey (explicit env — never touches the ambient process.env)', () => {
   it('takes --key over STRIPE_SECRET_KEY', () => {
-    expect(cli.resolveKey(ARG_KEY, { STRIPE_SECRET_KEY: ENV_KEY } as NodeJS.ProcessEnv)).toBe(ARG_KEY)
+    expect(cli.resolveKey(ARG_KEY, { STRIPE_SECRET_KEY: ENV_KEY } as NodeJS.ProcessEnv)).toBe(
+      ARG_KEY,
+    )
   })
   it('falls back to STRIPE_SECRET_KEY when --key is absent', () => {
-    expect(cli.resolveKey(undefined, { STRIPE_SECRET_KEY: ENV_KEY } as NodeJS.ProcessEnv)).toBe(ENV_KEY)
+    expect(cli.resolveKey(undefined, { STRIPE_SECRET_KEY: ENV_KEY } as NodeJS.ProcessEnv)).toBe(
+      ENV_KEY,
+    )
   })
   it('is undefined when neither is set', () => {
     expect(cli.resolveKey(undefined, {} as NodeJS.ProcessEnv)).toBeUndefined()
@@ -309,7 +315,9 @@ describe('buildProgram (flag surface + commander exit handling)', () => {
 
   it('--version throws a CommanderError under exitOverride (never exits the worker)', async () => {
     const program = cli.buildProgram().exitOverride()
-    vi.spyOn(process.stdout, 'write').mockImplementation((() => true) as typeof process.stdout.write)
+    vi.spyOn(process.stdout, 'write').mockImplementation(
+      (() => true) as typeof process.stdout.write,
+    )
     await expect(program.parseAsync(['--version'], { from: 'user' })).rejects.toMatchObject({
       code: 'commander.version',
     })
@@ -317,10 +325,14 @@ describe('buildProgram (flag surface + commander exit handling)', () => {
 
   it('an unknown flag throws a CommanderError under exitOverride', async () => {
     const program = cli.buildProgram().exitOverride()
-    vi.spyOn(process.stderr, 'write').mockImplementation((() => true) as typeof process.stderr.write)
-    await expect(program.parseAsync(['--not-a-real-flag'], { from: 'user' })).rejects.toMatchObject({
-      code: 'commander.unknownOption',
-    })
+    vi.spyOn(process.stderr, 'write').mockImplementation(
+      (() => true) as typeof process.stderr.write,
+    )
+    await expect(program.parseAsync(['--not-a-real-flag'], { from: 'user' })).rejects.toMatchObject(
+      {
+        code: 'commander.unknownOption',
+      },
+    )
   })
 })
 
@@ -390,7 +402,11 @@ describe('runCli — registered-but-unwired honesty notices (stderr only, exit c
   // went LIVE — its retired no-op notice is asserted absent below.
   const cases: Array<{ name: string; args: string[]; match: RegExp }> = [
     { name: '--quiet', args: ['--quiet'], match: /--quiet is deprecated and does nothing/i },
-    { name: '--only-failures', args: ['--only-failures'], match: /--only-failures is deprecated and does nothing/i },
+    {
+      name: '--only-failures',
+      args: ['--only-failures'],
+      match: /--only-failures is deprecated and does nothing/i,
+    },
   ]
   for (const { name, args, match } of cases) {
     it(`${name} emits its notice on stderr while stdout stays a clean report`, async () => {
@@ -541,13 +557,17 @@ describe('runCli — live-fetch path (createStripeClient + fetchAccountSnapshot 
         { scope: 'meters' as const, granted: true },
         { scope: 'event_destinations' as const, granted: false },
         { scope: 'coupons' as const, granted: true },
+        { scope: 'events' as const, granted: false },
       ],
     }
     vi.spyOn(fetcherModule, 'fetchAccountSnapshot').mockResolvedValue(deepDenied)
     const r = await drive(['--key', LIVE_KEY, '--deep', '--output', 'json'])
     // The missing-list line names ONLY the denied scopes (granted ones excluded);
     // the full grant checklist on the link line legitimately lists everything.
-    expect(r.stderr).toMatch(/deep scopes not granted on this key: Subscriptions, Webhook Endpoints\./)
+    expect(r.stderr).toMatch(
+      /deep scopes not granted on this key: Subscriptions, Webhook Endpoints, Events\./,
+    )
+    expect(r.stderr).toContain('Events is optional; events can include customer details.')
     expect(r.stderr).toContain('https://dashboard.stripe.com/apikeys')
     expect(r.stderr).toContain('Subscriptions (subscription_read)')
     expect(() => JSON.parse(r.stdout)).not.toThrow() // stdout stays a clean report
@@ -602,18 +622,14 @@ describe('import safety (Elevation 2 — locks the require.main guard against re
     const out: string[] = []
     const err: string[] = []
     const prevExit = process.exitCode
-    const outSpy = vi
-      .spyOn(process.stdout, 'write')
-      .mockImplementation(((chunk: unknown) => {
-        out.push(String(chunk))
-        return true
-      }) as typeof process.stdout.write)
-    const errSpy = vi
-      .spyOn(process.stderr, 'write')
-      .mockImplementation(((chunk: unknown) => {
-        err.push(String(chunk))
-        return true
-      }) as typeof process.stderr.write)
+    const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+      out.push(String(chunk))
+      return true
+    }) as typeof process.stdout.write)
+    const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+      err.push(String(chunk))
+      return true
+    }) as typeof process.stderr.write)
     await import('../../src/cli')
     outSpy.mockRestore()
     errSpy.mockRestore()
@@ -625,12 +641,19 @@ describe('import safety (Elevation 2 — locks the require.main guard against re
 
 describe('ruleOptions — the config key findings tell users to set', () => {
   const run = (ruleOptions?: Record<string, Record<string, unknown>>) =>
-    cli.runAudit(DEMO, {}, { cwd: process.cwd(), source: 'none', plugins: [], settings: { ruleOptions } } as never)
+    cli.runAudit(DEMO, {}, {
+      cwd: process.cwd(),
+      source: 'none',
+      plugins: [],
+      settings: { ruleOptions },
+    } as never)
   const ids = (r: ReturnType<typeof run>) => r.findings.map((f) => f.ruleId)
 
   it('reaches the rule through the CLI spine', () => {
     expect(ids(run())).toContain('WEBHOOK_TOO_MANY_ENDPOINTS')
-    expect(ids(run({ WEBHOOK_TOO_MANY_ENDPOINTS: { threshold: 50 } }))).not.toContain('WEBHOOK_TOO_MANY_ENDPOINTS')
+    expect(ids(run({ WEBHOOK_TOO_MANY_ENDPOINTS: { threshold: 50 } }))).not.toContain(
+      'WEBHOOK_TOO_MANY_ENDPOINTS',
+    )
   })
   it('names an unknown rule id on stderr instead of ignoring it silently', () => {
     const write = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
@@ -666,13 +689,16 @@ describe('runCli — a key the account refuses', () => {
     expect(JSON.parse((await withRefused([])).stdout)).not.toHaveProperty('denied')
   })
 
-  it.each(['console', 'markdown', 'html'])('%s marks the grade partial and never says full', async (output) => {
-    const { stdout } = await withRefused(['tax'], output)
-    expect(stdout).toContain('PARTIAL')
-    expect(stdout).toContain('(partial)')
-    expect(stdout).toMatch(/5 rules were skipped/)
-    expect(stdout).not.toMatch(/Full audit|Coverage: full/)
-  })
+  it.each(['console', 'markdown', 'html'])(
+    '%s marks the grade partial and never says full',
+    async (output) => {
+      const { stdout } = await withRefused(['tax'], output)
+      expect(stdout).toContain('PARTIAL')
+      expect(stdout).toContain('(partial)')
+      expect(stdout).toMatch(/5 rules were skipped/)
+      expect(stdout).not.toMatch(/Full audit|Coverage: full/)
+    },
+  )
 
   it('badge marks the grade partial', async () => {
     expect((await withRefused(['tax'], 'badge')).stdout).toContain('(partial)')

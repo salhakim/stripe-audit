@@ -38,8 +38,8 @@ export const RULE_DOCS: Readonly<Record<string, RuleDoc>> = {
   },
   WEBHOOK_ENDPOINT_DISABLED: {
     what: "An endpoint is `disabled` and no enabled endpoint serves the same URL path. (An old endpoint left disabled after a version upgrade is not flagged: that is how Stripe's upgrade guide ends.)",
-    why: 'Stripe makes no delivery attempts to a disabled endpoint, so any handler that relied on it receives nothing.',
-    fix: 'Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.',
+    why: 'Stripe makes no delivery attempts to a disabled endpoint, so any handler that relied on it receives nothing. Stripe also disables an endpoint by itself when its deliveries keep failing for several days.',
+    fix: 'Check that the receiver returns a 2xx status, then re-enable the endpoint, or delete it if it is obsolete so it no longer reads as a coverage gap.',
     docsUrl: 'https://docs.stripe.com/events/manage-webhook-endpoints',
   },
   WEBHOOK_TOO_MANY_ENDPOINTS: {
@@ -77,6 +77,12 @@ export const RULE_DOCS: Readonly<Record<string, RuleDoc>> = {
     why: 'Each major can contain breaking changes, so the event shapes the endpoint receives drift from newer integration code.',
     fix: "An existing endpoint's API version cannot be changed. Create a second endpoint at the new version, run both in parallel while you confirm your handler, then disable the old one. Or move to thin events, which are not versioned.",
     docsUrl: 'https://docs.stripe.com/webhooks/versioning',
+  },
+  WEBHOOK_DELIVERIES_FAILING: {
+    what: "Events created 3 to 10 days ago were never delivered, and Stripe's automatic retries (up to 3 days in live mode) are over. Only event types that one of the account's own endpoints or destinations subscribes to are counted. The audit reads one page of up to 100 events and keeps only a count per event type (tune with `ruleOptions.WEBHOOK_DELIVERIES_FAILING.threshold` in the config file; default 0).",
+    why: 'Your systems never heard about those changes, and Stripe disables an endpoint whose deliveries keep failing for several days. This rule can fire days before that happens.',
+    fix: 'Open the endpoint under Workbench → Webhooks to see the failed deliveries and the response your server gave. Make the handler return a 2xx status before doing slow work, then process the missed events by listing them with `delivery_success=false`. Delete the endpoint if nothing uses it.',
+    docsUrl: 'https://docs.stripe.com/events/manage-webhook-endpoints#process-undelivered-events',
   },
   NO_CUSTOMER_PORTAL: {
     what: 'No portal configuration exists, or none is marked `is_default`, on an account with at least one active recurring price. (An account that only takes one-time payments is not flagged.)',

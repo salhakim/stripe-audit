@@ -17,6 +17,7 @@ import {
   WEBHOOK_SELECTION_REQUIRED_MISSED,
   WEBHOOK_TEST_ENDPOINT_IN_LIVE,
   WEBHOOK_API_VERSION_MISMATCH,
+  WEBHOOK_DELIVERIES_FAILING,
   DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD,
   BILLING_CRITICAL_EVENTS,
 } from '../../src/rules/webhooks'
@@ -77,12 +78,19 @@ function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountS
     // billing-critical-event rule applies.
     prices: [RECURRING_PRICE],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: null,
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
     ...over,
@@ -93,17 +101,19 @@ function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountS
 const cleanSnapshot = () => makeSnapshot({ webhookEndpoints: [ep()] })
 
 describe('webhookRules — requires contract', () => {
-  it('every rule declares a non-empty requires over BASE regions including webhook_endpoints', () => {
-    expect(webhookRules).toHaveLength(8)
-    for (const rule of webhookRules) {
+  it('every rule but the deliveries rule requires only BASE regions, including webhook_endpoints', () => {
+    expect(webhookRules).toHaveLength(9)
+    for (const rule of webhookRules.filter((r) => r !== WEBHOOK_DELIVERIES_FAILING)) {
       expect(rule.requires.length).toBeGreaterThan(0)
       expect(rule.requires).toContain('webhook_endpoints')
       for (const scope of rule.requires) {
         expect(BASE_REGIONS.has(scope)).toBe(true)
       }
-      // No deep region ⇒ the whole cluster derives to base tier.
+      // No deep region ⇒ the rule derives to base tier.
       expect(isDeepRule(rule)).toBe(false)
     }
+    expect(WEBHOOK_DELIVERIES_FAILING.requires).toEqual(['webhook_endpoints', 'events'])
+    expect(isDeepRule(WEBHOOK_DELIVERIES_FAILING)).toBe(true)
   })
 
   it('rules reading accountMode do not require the account region (it comes from the key prefix)', () => {
@@ -150,9 +160,13 @@ describe('WEBHOOK_ENDPOINT_DISABLED', () => {
   it("is clean on the old half of Stripe's version-upgrade pair (same path, new query)", () => {
     const old = ep({ id: 'we_old', url: 'https://a.com/hook', status: 'disabled' })
     const next = ep({ id: 'we_new', url: 'https://a.com/hook?version=endive' })
-    expect(WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, next] }))).toEqual([])
+    expect(
+      WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, next] })),
+    ).toEqual([])
     const elsewhere = ep({ id: 'we_new', url: 'https://a.com/other' })
-    expect(WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, elsewhere] }))).toHaveLength(1)
+    expect(
+      WEBHOOK_ENDPOINT_DISABLED.check(makeSnapshot({ webhookEndpoints: [old, elsewhere] })),
+    ).toHaveLength(1)
   })
 
   it('returns [] when the endpoint is enabled', () => {
@@ -163,13 +177,19 @@ describe('WEBHOOK_ENDPOINT_DISABLED', () => {
 describe('WEBHOOK_TOO_MANY_ENDPOINTS', () => {
   const manyEnabled = (n: number) =>
     makeSnapshot({
-      webhookEndpoints: Array.from({ length: n }, (_, i) => ep({ id: `we_${i}`, url: `https://h${i}.test/x` })),
+      webhookEndpoints: Array.from({ length: n }, (_, i) =>
+        ep({ id: `we_${i}`, url: `https://h${i}.test/x` }),
+      ),
     })
 
   it('uses the documented built-in default when options is undefined', () => {
     // count == default → clean; count == default + 1 → fires.
-    expect(WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD))).toEqual([])
-    const over = WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD + 1))
+    expect(
+      WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD)),
+    ).toEqual([])
+    const over = WEBHOOK_TOO_MANY_ENDPOINTS.check(
+      manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD + 1),
+    )
     expect(over).toHaveLength(1)
     expect(over[0].severity).toBe('low')
   })
@@ -185,11 +205,15 @@ describe('WEBHOOK_TOO_MANY_ENDPOINTS', () => {
     for (const bad of [NaN, Infinity, -Infinity, -1, -10] as number[]) {
       // count == default → clean under the fallback (the bad override is ignored).
       expect(
-        WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD), { threshold: bad }),
+        WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD), {
+          threshold: bad,
+        }),
       ).toEqual([])
       // count == default + 1 → fires under the fallback.
       expect(
-        WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD + 1), { threshold: bad }),
+        WEBHOOK_TOO_MANY_ENDPOINTS.check(manyEnabled(DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD + 1), {
+          threshold: bad,
+        }),
       ).toHaveLength(1)
     }
   })
@@ -203,7 +227,9 @@ describe('WEBHOOK_TOO_MANY_ENDPOINTS', () => {
     const snap = makeSnapshot({
       webhookEndpoints: [
         ...Array.from({ length: 2 }, (_, i) => ep({ id: `e${i}`, url: `https://e${i}.test/x` })),
-        ...Array.from({ length: 5 }, (_, i) => ep({ id: `d${i}`, url: `https://d${i}.test/x`, status: 'disabled' })),
+        ...Array.from({ length: 5 }, (_, i) =>
+          ep({ id: `d${i}`, url: `https://d${i}.test/x`, status: 'disabled' }),
+        ),
       ],
     })
     expect(WEBHOOK_TOO_MANY_ENDPOINTS.check(snap, { threshold: 2 })).toEqual([])
@@ -234,15 +260,23 @@ describe('WEBHOOK_DUPLICATE_URL', () => {
 
 describe('WEBHOOK_INSECURE_URL', () => {
   it('fires on a non-HTTPS URL while the account is live', () => {
-    const snap = makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep({ url: 'http://example.com/hook' })] })
+    const snap = makeSnapshot({
+      accountMode: 'live',
+      webhookEndpoints: [ep({ url: 'http://example.com/hook' })],
+    })
     const findings = WEBHOOK_INSECURE_URL.check(snap)
     expect(findings).toHaveLength(1)
     expect(findings[0].severity).toBe('high')
   })
 
   it('returns [] for HTTPS in live mode and for non-HTTPS in test mode', () => {
-    expect(WEBHOOK_INSECURE_URL.check(makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep()] }))).toEqual([])
-    const testHttp = makeSnapshot({ accountMode: 'test', webhookEndpoints: [ep({ url: 'http://example.com/hook' })] })
+    expect(
+      WEBHOOK_INSECURE_URL.check(makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep()] })),
+    ).toEqual([])
+    const testHttp = makeSnapshot({
+      accountMode: 'test',
+      webhookEndpoints: [ep({ url: 'http://example.com/hook' })],
+    })
     expect(WEBHOOK_INSECURE_URL.check(testHttp)).toEqual([])
   })
 })
@@ -250,11 +284,17 @@ describe('WEBHOOK_INSECURE_URL', () => {
 describe('WEBHOOK_SELECTION_REQUIRED_MISSED', () => {
   it('returns [] on an account with no active recurring price (no subscriptions to miss events for)', () => {
     const partialOnly = { webhookEndpoints: [ep({ enabledEvents: ['charge.succeeded'] })] }
-    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [] }))).toEqual([])
+    expect(
+      WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [] })),
+    ).toEqual([])
     const oneTime = { ...RECURRING_PRICE, type: 'one_time' as const, recurring: null }
-    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [oneTime] }))).toEqual([])
+    expect(
+      WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [oneTime] })),
+    ).toEqual([])
     const archived = { ...RECURRING_PRICE, active: false }
-    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [archived] }))).toEqual([])
+    expect(
+      WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ ...partialOnly, prices: [archived] })),
+    ).toEqual([])
     expect(WEBHOOK_SELECTION_REQUIRED_MISSED.requires).toEqual(['webhook_endpoints', 'prices'])
   })
 
@@ -272,17 +312,23 @@ describe('WEBHOOK_SELECTION_REQUIRED_MISSED', () => {
   })
 
   it('returns [] when there are no enabled endpoints (a different concern, not this rule)', () => {
-    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ webhookEndpoints: [] }))).toEqual([])
-    const allDisabled = makeSnapshot({ webhookEndpoints: [ep({ status: 'disabled', enabledEvents: ['charge.x'] })] })
+    expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ webhookEndpoints: [] }))).toEqual(
+      [],
+    )
+    const allDisabled = makeSnapshot({
+      webhookEndpoints: [ep({ status: 'disabled', enabledEvents: ['charge.x'] })],
+    })
     expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(allDisabled)).toEqual([])
   })
 })
 
 describe('WEBHOOK_SELECTION_REQUIRED_MISSED — events delivered via v2 destinations', () => {
   const partial = ep({ enabledEvents: ['charge.succeeded'] })
-  const dest = (enabledEvents: string[], status = 'enabled', eventsFrom: string[] | null = null) => [
-    { id: 'ed_1', name: 'bus', status, enabledEvents, eventsFrom },
-  ]
+  const dest = (
+    enabledEvents: string[],
+    status = 'enabled',
+    eventsFrom: string[] | null = null,
+  ) => [{ id: 'ed_1', name: 'bus', status, enabledEvents, eventsFrom }]
 
   it('counts snapshot names, thin v1.* names and * on an enabled destination', () => {
     for (const events of [
@@ -290,14 +336,20 @@ describe('WEBHOOK_SELECTION_REQUIRED_MISSED — events delivered via v2 destinat
       BILLING_CRITICAL_EVENTS.map((e) => `v1.${e}`),
       ['*'],
     ]) {
-      const snap = makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(events) })
+      const snap = makeSnapshot({
+        webhookEndpoints: [partial],
+        thinEventDestinations: dest(events),
+      })
       expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(snap)).toEqual([])
     }
   })
-  it('counts a destination only when it receives this account\'s own events (@self or absent)', () => {
+  it("counts a destination only when it receives this account's own events (@self or absent)", () => {
     const covered = (eventsFrom: string[] | null) =>
       WEBHOOK_SELECTION_REQUIRED_MISSED.check(
-        makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(['*'], 'enabled', eventsFrom) }),
+        makeSnapshot({
+          webhookEndpoints: [partial],
+          thinEventDestinations: dest(['*'], 'enabled', eventsFrom),
+        }),
       ).length === 0
     expect(covered(null)).toBe(true)
     expect(covered(['@self'])).toBe(true)
@@ -307,11 +359,16 @@ describe('WEBHOOK_SELECTION_REQUIRED_MISSED — events delivered via v2 destinat
     expect(covered(['@organization_members'])).toBe(false)
   })
   it('ignores a disabled destination', () => {
-    const snap = makeSnapshot({ webhookEndpoints: [partial], thinEventDestinations: dest(['*'], 'disabled') })
+    const snap = makeSnapshot({
+      webhookEndpoints: [partial],
+      thinEventDestinations: dest(['*'], 'disabled'),
+    })
     expect(WEBHOOK_SELECTION_REQUIRED_MISSED.check(snap)).toHaveLength(1)
   })
   it('says destinations could not be read when they were not, and only then (never points at --deep)', () => {
-    const [unread] = WEBHOOK_SELECTION_REQUIRED_MISSED.check(makeSnapshot({ webhookEndpoints: [partial] }))
+    const [unread] = WEBHOOK_SELECTION_REQUIRED_MISSED.check(
+      makeSnapshot({ webhookEndpoints: [partial] }),
+    )
     expect(unread.description).toContain('could not read v2 event destinations')
     expect(unread.description).not.toContain('--deep')
     const [read] = WEBHOOK_SELECTION_REQUIRED_MISSED.check(
@@ -323,7 +380,11 @@ describe('WEBHOOK_SELECTION_REQUIRED_MISSED — events delivered via v2 destinat
 
 describe('WEBHOOK_TEST_ENDPOINT_IN_LIVE', () => {
   it('fires on a localhost/tunnel host while live', () => {
-    for (const url of ['https://localhost:3000/hook', 'https://abc.ngrok.io/hook', 'https://x.test/hook']) {
+    for (const url of [
+      'https://localhost:3000/hook',
+      'https://abc.ngrok.io/hook',
+      'https://x.test/hook',
+    ]) {
       const snap = makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep({ url })] })
       expect(WEBHOOK_TEST_ENDPOINT_IN_LIVE.check(snap)).toHaveLength(1)
     }
@@ -331,9 +392,14 @@ describe('WEBHOOK_TEST_ENDPOINT_IN_LIVE', () => {
 
   it('returns [] for a production host live, and for a local host in test mode', () => {
     expect(
-      WEBHOOK_TEST_ENDPOINT_IN_LIVE.check(makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep()] })),
+      WEBHOOK_TEST_ENDPOINT_IN_LIVE.check(
+        makeSnapshot({ accountMode: 'live', webhookEndpoints: [ep()] }),
+      ),
     ).toEqual([])
-    const testLocal = makeSnapshot({ accountMode: 'test', webhookEndpoints: [ep({ url: 'https://localhost/hook' })] })
+    const testLocal = makeSnapshot({
+      accountMode: 'test',
+      webhookEndpoints: [ep({ url: 'https://localhost/hook' })],
+    })
     expect(WEBHOOK_TEST_ENDPOINT_IN_LIVE.check(testLocal)).toEqual([])
   })
 })
@@ -363,7 +429,12 @@ describe('WEBHOOK_API_VERSION_MISMATCH', () => {
 
   it('does NOT fire within the current major, or one major behind', () => {
     // Monthly releases inside a major are non-breaking; one major behind is a normal cycle.
-    for (const v of ['2026-09-30.endive', '2026-11-18.endive', '2026-03-25.dahlia', '2026-08-26.dahlia']) {
+    for (const v of [
+      '2026-09-30.endive',
+      '2026-11-18.endive',
+      '2026-03-25.dahlia',
+      '2026-08-26.dahlia',
+    ]) {
       expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint(v)), v).toEqual([])
     }
     expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2026-02-25.clover'))).toHaveLength(1)
@@ -373,7 +444,9 @@ describe('WEBHOOK_API_VERSION_MISMATCH', () => {
     const dahlia = withEndpoint('2026-08-26.dahlia')
     expect(WEBHOOK_API_VERSION_MISMATCH.check(dahlia, { threshold: 0 })).toHaveLength(1)
     expect(WEBHOOK_API_VERSION_MISMATCH.check(dahlia, { threshold: -1 })).toEqual([])
-    expect(WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2024-09-30.acacia'), { threshold: 4 })).toEqual([])
+    expect(
+      WEBHOOK_API_VERSION_MISMATCH.check(withEndpoint('2024-09-30.acacia'), { threshold: 4 }),
+    ).toEqual([])
   })
 
   it('does not tell users to edit the version in place (Stripe does not allow it)', () => {
@@ -402,7 +475,12 @@ describe('webhook findings — schema completeness', () => {
       accountMode: 'live',
       webhookEndpoints: [
         ep({ id: 'we_star', url: 'http://localhost/hook', enabledEvents: ['*'] }),
-        ep({ id: 'we_old', url: 'http://localhost/hook', apiVersion: '2024-09-30.acacia', enabledEvents: ['charge.x'] }),
+        ep({
+          id: 'we_old',
+          url: 'http://localhost/hook',
+          apiVersion: '2024-09-30.acacia',
+          enabledEvents: ['charge.x'],
+        }),
       ],
     })
     const findings = webhookRules.flatMap((r) => r.check(triggerAll))
@@ -416,5 +494,97 @@ describe('webhook findings — schema completeness', () => {
       expect(f.category).toBe('webhooks')
       expect(typeof f.affectedResourceType).toBe('string')
     }
+  })
+})
+
+describe('WEBHOOK_DELIVERIES_FAILING', () => {
+  const undelivered = (
+    byType: Record<string, number>,
+    over: Partial<StripeAccountSnapshot> = {},
+    capped = false,
+  ) =>
+    makeSnapshot({
+      webhookEndpoints: [ep()],
+      undeliveredEvents: { byType, capped },
+      ...over,
+    })
+  const run = WEBHOOK_DELIVERIES_FAILING.check
+
+  it('fires once with the total and the types, most frequent first', () => {
+    const findings = run(
+      undelivered({ 'customer.subscription.deleted': 1, 'invoice.payment_failed': 4 }),
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0].severity).toBe('medium')
+    expect(findings[0].title).toBe('5 webhook events were never delivered')
+    expect(findings[0].description).toContain(
+      'invoice.payment_failed (4), customer.subscription.deleted (1)',
+    )
+    expect(findings[0].description).toContain('billing-critical events')
+  })
+
+  it('does not fire when nothing is undelivered, or when the region was not read', () => {
+    expect(run(undelivered({}))).toEqual([])
+    expect(run(makeSnapshot({ webhookEndpoints: [ep()], undeliveredEvents: null }))).toEqual([])
+  })
+
+  it('ignores event types no endpoint of this account subscribes to (Connect platforms, apps)', () => {
+    expect(run(undelivered({ 'payout.paid': 9 }))).toEqual([])
+    expect(run(undelivered({ 'invoice.paid': 9 }, { webhookEndpoints: [] }))).toEqual([])
+    const mixed = run(undelivered({ 'payout.paid': 9, 'invoice.payment_failed': 1 }))
+    expect(mixed[0].title).toBe('1 webhook event was never delivered')
+    expect(mixed[0].description).not.toContain('payout.paid')
+  })
+
+  it('counts every type for a `*` endpoint, and leaves out the billing-critical note', () => {
+    const [finding] = run(
+      undelivered({ 'payout.paid': 2 }, { webhookEndpoints: [ep({ enabledEvents: ['*'] })] }),
+    )
+    expect(finding.title).toBe('2 webhook events were never delivered')
+    expect(finding.description).not.toContain('billing-critical')
+  })
+
+  it('still counts a disabled endpoint: Stripe may have disabled the one that failed', () => {
+    const snap = undelivered(
+      { 'invoice.payment_failed': 3 },
+      { webhookEndpoints: [ep({ status: 'disabled' })] },
+    )
+    expect(run(snap)).toHaveLength(1)
+  })
+
+  it('counts events a v2 destination subscribes to, matching the v1. prefix', () => {
+    const snap = undelivered(
+      { 'invoice.paid': 2 },
+      {
+        webhookEndpoints: [],
+        thinEventDestinations: [
+          {
+            id: 'ed_1',
+            name: 'sink',
+            status: 'enabled',
+            enabledEvents: ['v1.invoice.paid'],
+            eventsFrom: ['@self'],
+          },
+        ],
+      },
+    )
+    expect(run(snap)).toHaveLength(1)
+  })
+
+  it('marks a capped read with + and lists at most five types', () => {
+    const byType = { a: 6, b: 5, c: 4, d: 3, e: 2, f: 1, g: 1 }
+    const [finding] = run(
+      undelivered(byType, { webhookEndpoints: [ep({ enabledEvents: ['*'] })] }, true),
+    )
+    expect(finding.title).toBe('22+ webhook events were never delivered')
+    expect(finding.description).toContain('e (2) and 2 more types.')
+  })
+
+  it('honors options.threshold and ignores an unusable one', () => {
+    const snap = undelivered({ 'invoice.payment_failed': 5 })
+    expect(run(snap, { threshold: 5 })).toEqual([])
+    expect(run(snap, { threshold: 4 })).toHaveLength(1)
+    expect(run(snap, { threshold: Number.NaN })).toHaveLength(1)
+    expect(run(snap, { threshold: -1 })).toHaveLength(1)
   })
 })

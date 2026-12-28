@@ -51,7 +51,9 @@ function distinctProducts(snapshot: StripeAccountSnapshot): SnapshotProduct[] {
  * (grandfathered/tiered offerings are usually intentional).
  */
 function priceShapeKey(price: SnapshotPrice): string {
-  const cadence = price.recurring ? `${price.recurring.interval}:${price.recurring.intervalCount}` : 'one_time'
+  const cadence = price.recurring
+    ? `${price.recurring.interval}:${price.recurring.intervalCount}`
+    : 'one_time'
   const amount = price.customUnitAmount !== null ? 'custom' : String(price.unitAmount)
   return `${price.currency}|${price.type}|${cadence}|${amount}`
 }
@@ -70,7 +72,8 @@ export const PRICE_NO_LOOKUP_KEY: Rule = defineRule({
         buildFinding(PRICE_NO_LOOKUP_KEY, {
           title: 'Active recurring price has no lookup key',
           description: `Price ${p.id} is active and recurring but has no lookup_key. Referencing prices by raw id is brittle — a lookup_key lets you swap the underlying price without a code change.`,
-          remediation: 'Assign a stable lookup_key to the price so your integration references it by key, not id.',
+          remediation:
+            'Assign a stable lookup_key to the price so your integration references it by key, not id.',
           docsUrl: DOCS.managePrices,
           affectedResourceId: p.id,
           affectedResourceType: 'price',
@@ -129,7 +132,8 @@ export const PRICE_ZERO_AMOUNT: Rule = defineRule({
         buildFinding(PRICE_ZERO_AMOUNT, {
           title: 'Active price is set to zero',
           description: `Price ${p.id} is active with a unit amount of 0 ${p.currency.toUpperCase()}. If this is not an intentional free tier, the product is being given away.`,
-          remediation: 'Confirm the zero amount is intentional; otherwise set a non-zero unit amount.',
+          remediation:
+            'Confirm the zero amount is intentional; otherwise set a non-zero unit amount.',
           docsUrl: DOCS.managePrices,
           affectedResourceId: p.id,
           affectedResourceType: 'price',
@@ -163,7 +167,8 @@ export const DEFAULT_PRICE_MISSING_OR_INACTIVE: Rule = defineRule({
           buildFinding(DEFAULT_PRICE_MISSING_OR_INACTIVE, {
             title: 'Product default price is inactive',
             description: `Product ${product.id} (${product.name}) has default price ${def}, which is inactive. Stripe requires a product's default price to be active, and anything that reads default_price (a pricing page, for example) gets a price that cannot be added to new invoices or subscriptions.`,
-            remediation: 'Set the product default price to one of its active prices, or archive the product if it is no longer sold.',
+            remediation:
+              'Set the product default price to one of its active prices, or archive the product if it is no longer sold.',
             docsUrl: DOCS.managePrices,
             affectedResourceId: product.id,
             affectedResourceType: 'product',
@@ -285,7 +290,8 @@ export const CROSS_CURRENCY_PRICES: Rule = defineRule({
           buildFinding(CROSS_CURRENCY_PRICES, {
             title: 'Product mixes multi-currency mechanisms',
             description: `Product ${productId} has active prices in multiple base currencies AND prices using currency_options. Mixing per-currency Price objects with on-price currency_options makes "which price applies" ambiguous and easy to misconfigure.`,
-            remediation: 'Pick one multi-currency mechanism per product — either separate Price objects per currency, or a single price with currency_options.',
+            remediation:
+              'Pick one multi-currency mechanism per product — either separate Price objects per currency, or a single price with currency_options.',
             docsUrl: DOCS.managePrices,
             affectedResourceId: productId,
             affectedResourceType: 'product',

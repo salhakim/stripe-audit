@@ -58,18 +58,14 @@ async function drive(args: string[]): Promise<RunResult> {
   const err: string[] = []
   const prevExitCode = process.exitCode
   process.exitCode = undefined
-  const outSpy = vi
-    .spyOn(process.stdout, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      out.push(String(chunk))
-      return true
-    }) as typeof process.stdout.write)
-  const errSpy = vi
-    .spyOn(process.stderr, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      err.push(String(chunk))
-      return true
-    }) as typeof process.stderr.write)
+  const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+    out.push(String(chunk))
+    return true
+  }) as typeof process.stdout.write)
+  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+    err.push(String(chunk))
+    return true
+  }) as typeof process.stderr.write)
   try {
     await cli.buildProgram().parseAsync(args, { from: 'user' })
   } finally {
@@ -504,9 +500,9 @@ describe('applyConfigSettings — settings precedence (CLI flag > config file > 
 
   it('a no-settings config (core-only/disabled) leaves the flags untouched', () => {
     const flags = { severity: 'low' }
-    expect(
-      cli.applyConfigSettings(flags, { cwd: dir, source: 'core-only', plugins: [] }),
-    ).toBe(flags)
+    expect(cli.applyConfigSettings(flags, { cwd: dir, source: 'core-only', plugins: [] })).toBe(
+      flags,
+    )
   })
 })
 
@@ -580,7 +576,13 @@ describe('config e2e — the demo audit under a fixture working directory', () =
     })
     const r = await drive(['--demo', '--working-directory', jsonOut])
     expect(() => JSON.parse(r.stdout)).not.toThrow()
-    const overridden = await drive(['--demo', '--working-directory', jsonOut, '--output', 'console'])
+    const overridden = await drive([
+      '--demo',
+      '--working-directory',
+      jsonOut,
+      '--output',
+      'console',
+    ])
     expect(overridden.stdout).toContain('Coverage:')
   })
 

@@ -55,6 +55,7 @@ function snapWith(coupons: SnapshotCoupon[] | null): StripeAccountSnapshot {
     thinEventDestinations: null,
     radarSettings: null,
     coupons,
+    undeliveredEvents: null,
     scopeProbe: [{ scope: 'coupons', granted: coupons !== null }],
     truncated: [],
   }
@@ -146,7 +147,9 @@ describe('HIGH_AMOUNT_COUPON', () => {
     expect(formatMinorAmount(50_000, 'jpy')).toBe('50000 JPY')
     expect(formatMinorAmount(50_000, 'KRW')).toBe('50000 KRW')
     expect(formatMinorAmount(50_000, 'kwd')).toBe('50.000 KWD')
-    const [jpy] = HIGH_AMOUNT_COUPON.check(snapWith([coupon({ amountOff: 50_000, currency: 'jpy' })]))
+    const [jpy] = HIGH_AMOUNT_COUPON.check(
+      snapWith([coupon({ amountOff: 50_000, currency: 'jpy' })]),
+    )
     expect(jpy.title).toContain('50000 JPY')
     expect(jpy.title).not.toContain('500.00')
   })
@@ -256,7 +259,9 @@ describe('coupon fix text — only what Stripe allows', () => {
     ]
     expect(findings).toHaveLength(3)
     for (const f of findings) {
-      expect(f.remediation).toContain('Delete the coupon (existing discounts stay) or deactivate its promotion codes.')
+      expect(f.remediation).toContain(
+        'Delete the coupon (existing discounts stay) or deactivate its promotion codes.',
+      )
       expect(f.remediation).not.toMatch(/\(set redeem_by|bound it \(redeem_by/)
     }
   })
@@ -293,17 +298,27 @@ describe('COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS', () => {
   })
   it('returns [] when any restricted product is active, or unknown to the audit', () => {
     expect(
-      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: ['prod_old', 'prod_live'] })])),
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(
+        snap([coupon({ appliesToProducts: ['prod_old', 'prod_live'] })]),
+      ),
     ).toEqual([])
     expect(
-      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: ['prod_old', 'prod_unseen'] })])),
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(
+        snap([coupon({ appliesToProducts: ['prod_old', 'prod_unseen'] })]),
+      ),
     ).toEqual([])
   })
   it('returns [] for an unscoped or invalid coupon, or a null region', () => {
-    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: null })]))).toEqual([])
-    expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: [] })]))).toEqual([])
     expect(
-      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ valid: false, appliesToProducts: ['prod_old'] })])),
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: null })])),
+    ).toEqual([])
+    expect(
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snap([coupon({ appliesToProducts: [] })])),
+    ).toEqual([])
+    expect(
+      COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(
+        snap([coupon({ valid: false, appliesToProducts: ['prod_old'] })]),
+      ),
     ).toEqual([])
     expect(COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS.check(snapWith(null))).toEqual([])
   })

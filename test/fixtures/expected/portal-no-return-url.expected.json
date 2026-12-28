@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "PORTAL_NO_RETURN_URL"
-  ]
+  "expectedRuleIds": ["PORTAL_NO_RETURN_URL"]
 }

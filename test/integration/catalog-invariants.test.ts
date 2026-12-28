@@ -19,6 +19,7 @@ const DEEP_REGIONS = new Set<RuleScope>([
   'meters',
   'event_destinations',
   'coupons',
+  'events',
 ])
 
 /** Deep rules shipped so far (grows as new deep rules land). */
@@ -35,6 +36,7 @@ const EXPECTED_DEEP_IDS = new Set([
   'FOREVER_COUPON_STILL_VALID',
   'PAUSE_ON_FAILURE_WILL_CANCEL',
   'COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS',
+  'WEBHOOK_DELIVERIES_FAILING',
 ])
 
 /**
@@ -45,7 +47,6 @@ const EXPECTED_DEEP_IDS = new Set([
  */
 const DROPPED_IDS = [
   'WEBHOOK_NO_SIGNING_SECRET',
-  'WEBHOOK_HIGH_FAILURE_RATE',
   'WEBHOOK_NO_RETRY_EVIDENCE',
   'SMART_RETRIES_DISABLED',
   // TRIAL_WITHOUT_PAYMENT_COLLECTION is NOT here: the catalog re-grounding pass
@@ -137,7 +138,9 @@ describe('catalog-invariants — ALL_RULES contract', () => {
     expect(findingsFor('test/fixtures/snapshots/deep-all-clean@2026-12-16.endive.json')).toEqual([])
     // Every committed snapshot fixture is a trigger source (base fixtures plus one
     // trigger fixture per deep or mutually-exclusive rule), discovered, not listed.
-    const triggered = new Set<string>(ALL_SNAPSHOT_FIXTURES.flatMap((p) => findingsFor(p).map((f) => f.ruleId)))
+    const triggered = new Set<string>(
+      ALL_SNAPSHOT_FIXTURES.flatMap((p) => findingsFor(p).map((f) => f.ruleId)),
+    )
     for (const rule of ALL_RULES) {
       expect(triggered.has(rule.id)).toBe(true)
     }

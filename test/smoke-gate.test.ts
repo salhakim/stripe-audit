@@ -73,9 +73,7 @@ function extractRunBlock(yaml: string, step: string): string {
     if (line.trim() !== '' && line.search(/\S/) <= runIndent) break
     body.push(line)
   }
-  const indent = Math.min(
-    ...body.filter((l) => l.trim() !== '').map((l) => l.search(/\S/)),
-  )
+  const indent = Math.min(...body.filter((l) => l.trim() !== '').map((l) => l.search(/\S/)))
   return body.map((l) => l.slice(indent)).join('\n')
 }
 
@@ -85,10 +83,7 @@ function runGate(block: string, key: string | undefined, nodeExit: number) {
   const bin = join(dir, 'bin')
   const marker = join(dir, 'node-was-called')
   mkdirSync(bin)
-  writeFileSync(
-    join(bin, 'node'),
-    `#!/bin/sh\ntouch "${marker}"\nexit ${nodeExit}\n`,
-  )
+  writeFileSync(join(bin, 'node'), `#!/bin/sh\ntouch "${marker}"\nexit ${nodeExit}\n`)
   chmodSync(join(bin, 'node'), 0o755)
   const script = join(dir, 'gate.sh')
   writeFileSync(script, block)

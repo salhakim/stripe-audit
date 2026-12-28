@@ -46,13 +46,18 @@ describe('renderOnboardingPanel (copy)', () => {
       'Subscriptions (subscription_read)',
       'Billing Meters (billing_meter_read)',
       'Coupons (coupon_read)',
+      'Events (event_read)',
     ]) {
       expect(deepPanel).toContain(`• ${scope}: Read`)
       expect(panel).not.toContain(`• ${scope}: Read`)
     }
-    // Event destinations are covered by webhook_read, so there is no fourth deep line.
+    // Event destinations are covered by webhook_read, so there is no fifth deep line.
     expect(deepPanel.match(/webhook_read/g)).toHaveLength(1)
-    expect(deepPanel).toContain('9 resources')
+    expect(deepPanel).toContain('10 resources')
+    // Events can expose customer data, so the panel must say it is optional.
+    expect(deepPanel).toContain(
+      'Events (event_read): Read (optional; events can include customer details)',
+    )
     expect(deepPanel).not.toMatch(/radar/i) // DROPPED — never requested (S4)
     // The run instruction matches the flow that showed the panel: deep keeps --deep.
     expect(deepPanel).toContain('stripe-audit --deep --key')

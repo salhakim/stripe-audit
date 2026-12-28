@@ -47,6 +47,7 @@ import {
   buildDeepRestrictedKeyLink,
   DEEP_SCOPE_PARAMS,
   type DeepScopeId,
+  PERMISSION_NOTES,
 } from './deep-link'
 import { coachKeyPrefix } from './coaching'
 import { nothingReadableMessage, translateStripeError } from './errors'
@@ -100,6 +101,8 @@ export interface CliOptions {
   // the user typed.
   writeBaseline?: string | boolean
   checkBaseline?: string
+  /** `--markdown-file <path>`: also write this same audit as Markdown to `path`. */
+  markdownFile?: string
   // Config-file seams threaded into loadConfig — parsed here, bodies owned by the loader.
   config?: string | false
   workingDirectory?: string
@@ -410,6 +413,20 @@ function auditAndExit(
   }
 
   const result = runAudit(snapshot, opts, config, base)
+  // --markdown-file: a second rendering of the SAME result, so one audit can feed a
+  // machine (--output json) and a person. Written first: a run that could not write
+  // what it was asked for is a config error, not a completed audit.
+  if (opts.markdownFile !== undefined) {
+    try {
+      writeFileSync(opts.markdownFile, renderReport(result, 'markdown') + '\n')
+    } catch {
+      process.stderr.write(
+        `stripe-audit: could not write the Markdown report to ${opts.markdownFile}\n`,
+      )
+      process.exitCode = EXIT_CONFIG
+      return
+    }
+  }
   process.stdout.write(renderReport(result, format) + '\n')
 
   // --write-baseline ACCEPTS current reality and wins over a SAME-scope comparison
@@ -744,7 +761,11 @@ async function runCli(flags: CliOptions): Promise<void> {
       process.stderr.write(
         `stripe-audit: deep scopes not granted on this key: ${missing.join(', ')}.\n` +
           `  Those regions were skipped (deep-scope-not-granted). To audit them, extend your\n` +
-          `  restricted key at ${link.url} — grant Read on: ${link.scopes.map(describePermission).join(', ')}.\n`,
+          `  restricted key at ${link.url} — grant Read on: ${link.scopes.map(describePermission).join(', ')}.\n` +
+          missing
+            .filter((name) => PERMISSION_NOTES[name] !== undefined)
+            .map((name) => `  ${name} is ${PERMISSION_NOTES[name]}.\n`)
+            .join(''),
       )
     }
   }
@@ -766,6 +787,10 @@ export function buildProgram(): Command {
     // ── core audit / DX flags ──
     .option('--key <key>', 'Stripe restricted API key (or set STRIPE_SECRET_KEY)')
     .option('--output <format>', `report format: ${OUTPUT_FORMATS.join(' | ')}`, 'console')
+    .option(
+      '--markdown-file <path>',
+      'also write the report as Markdown to this file, from the same audit',
+    )
     .option(
       '--severity <levels>',
       'only run rules of these severities (comma-separated: critical,high,medium,low,info)',
@@ -790,7 +815,7 @@ export function buildProgram(): Command {
     // ── report-shaping flags (registered here; not all are implemented yet) ──
     .option(
       '--deep',
-      'deep audit mode — also reads subscriptions, meters, event destinations, coupons',
+      'deep audit mode — also reads subscriptions, meters, coupons and undelivered events',
     )
     .option(
       '--fail-on <level>',

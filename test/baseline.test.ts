@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { ZodError } from 'zod'
-import { fingerprintFinding, writeBaseline, compareBaseline, sameFilterScope } from '../src/baseline'
+import {
+  fingerprintFinding,
+  writeBaseline,
+  compareBaseline,
+  sameFilterScope,
+} from '../src/baseline'
 import { baselineSchema } from '../src/baseline-schema'
 import type { Finding } from '../src/types'
 import type { AuditResult } from '../src/report/result'
@@ -22,7 +27,11 @@ function finding(overrides: Partial<Finding> = {}): Finding {
 }
 
 /** A minimal AuditResult carrying only what writeBaseline reads (api version, score/grade, findings). */
-function auditResult(findings: Finding[], score = 90, grade: AuditResult['summary']['grade'] = 'A'): AuditResult {
+function auditResult(
+  findings: Finding[],
+  score = 90,
+  grade: AuditResult['summary']['grade'] = 'A',
+): AuditResult {
   return {
     schemaVersion: 1,
     version: '0.1.0',
@@ -60,7 +69,12 @@ describe('fingerprintFinding — stability', () => {
   it('reads only ruleId + resource fields — cosmetic changes do not move the fingerprint', () => {
     const base = fingerprintFinding(finding())
     const reworded = fingerprintFinding(
-      finding({ severity: 'critical', title: 'Reworded', description: 'other', estimatedImpact: '~$9/mo' }),
+      finding({
+        severity: 'critical',
+        title: 'Reworded',
+        description: 'other',
+        estimatedImpact: '~$9/mo',
+      }),
     )
     expect(reworded).toBe(base)
   })
@@ -90,7 +104,9 @@ describe('fingerprintFinding — pinned compatibility vectors', () => {
       affectedResourceType: 'webhook_endpoint',
       affectedResourceId: 'we_123',
     })
-    expect(fingerprintFinding(f)).toBe('ff09daa6536d30ff23e2387086e3d3c5570ec245f5e27b56aaadfbf73b90b5d0')
+    expect(fingerprintFinding(f)).toBe(
+      'ff09daa6536d30ff23e2387086e3d3c5570ec245f5e27b56aaadfbf73b90b5d0',
+    )
   })
 
   it('matches the pinned vector for an account-level finding (null resource id)', () => {
@@ -99,7 +115,9 @@ describe('fingerprintFinding — pinned compatibility vectors', () => {
       affectedResourceType: 'account',
       affectedResourceId: null,
     })
-    expect(fingerprintFinding(f)).toBe('2c454e904158a4c5e86be09446dc098c49d431291e1e40f66d04e63e6f901186')
+    expect(fingerprintFinding(f)).toBe(
+      '2c454e904158a4c5e86be09446dc098c49d431291e1e40f66d04e63e6f901186',
+    )
   })
 })
 
@@ -132,7 +150,9 @@ describe('writeBaseline — shape + schema', () => {
 
   it('honours the createdAt override (E1) and defaults to an ISO now when omitted', () => {
     const result = auditResult([])
-    expect(writeBaseline(result, '2020-01-01T00:00:00.000Z').createdAt).toBe('2020-01-01T00:00:00.000Z')
+    expect(writeBaseline(result, '2020-01-01T00:00:00.000Z').createdAt).toBe(
+      '2020-01-01T00:00:00.000Z',
+    )
     expect(writeBaseline(result).createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T/)
   })
 
@@ -147,20 +167,28 @@ describe('writeBaseline — shape + schema', () => {
   })
 
   it('builds fingerprints from the ACTIVE findings on the result', () => {
-    const result = auditResult([finding({ affectedResourceId: 'we_1' }), finding({ affectedResourceId: 'we_2' })])
+    const result = auditResult([
+      finding({ affectedResourceId: 'we_1' }),
+      finding({ affectedResourceId: 'we_2' }),
+    ])
     expect(writeBaseline(result).fingerprints).toHaveLength(2)
   })
 })
 
 describe('compareBaseline — new / resolved diff', () => {
   it('flags a new finding as a regression and lists a resolved fingerprint', () => {
-    const base = writeBaseline(auditResult([finding({ affectedResourceId: 'we_old' })]), '2026-07-01T00:00:00.000Z')
+    const base = writeBaseline(
+      auditResult([finding({ affectedResourceId: 'we_old' })]),
+      '2026-07-01T00:00:00.000Z',
+    )
     const active = [finding({ affectedResourceId: 'we_new' })]
     const cmp = compareBaseline(active, base)
 
     expect(cmp.regression).toBe(true)
     expect(cmp.newFindings.map((f) => f.affectedResourceId)).toEqual(['we_new'])
-    expect(cmp.resolvedFindings).toEqual([fingerprintFinding(finding({ affectedResourceId: 'we_old' }))])
+    expect(cmp.resolvedFindings).toEqual([
+      fingerprintFinding(finding({ affectedResourceId: 'we_old' })),
+    ])
   })
 
   it('an identical run is not a regression and has no new/resolved entries', () => {
@@ -232,9 +260,13 @@ describe('writeBaseline + sameFilterScope — filter-scope provenance', () => {
   })
 
   it('equality is order- and duplicate-insensitive per axis; both axes must match', () => {
-    expect(sameFilterScope({ severity: ['low', 'high'] }, { severity: ['high', 'low', 'high'] })).toBe(true)
+    expect(
+      sameFilterScope({ severity: ['low', 'high'] }, { severity: ['high', 'low', 'high'] }),
+    ).toBe(true)
     expect(sameFilterScope({ severity: ['low'] }, { severity: ['high'] })).toBe(false)
-    expect(sameFilterScope({ severity: ['low'], category: ['billing'] }, { severity: ['low'] })).toBe(false)
+    expect(
+      sameFilterScope({ severity: ['low'], category: ['billing'] }, { severity: ['low'] }),
+    ).toBe(false)
   })
 
   it('an EMPTY list is a distinct scope, not unfiltered (guards the issue-#9 empty-filter path)', () => {
@@ -246,19 +278,43 @@ describe('writeBaseline + sameFilterScope — filter-scope provenance', () => {
 
 describe('baselineSchema — rejects malformed input with a ZodError', () => {
   it('throws ZodError when a required field is the wrong type', () => {
-    const bad = { apiVersion: 1, createdAt: '2026-07-01', score: 'x', grade: 'Z', fingerprints: 'nope' }
+    const bad = {
+      apiVersion: 1,
+      createdAt: '2026-07-01',
+      score: 'x',
+      grade: 'Z',
+      fingerprints: 'nope',
+    }
     expect(() => baselineSchema.parse(bad)).toThrow(ZodError)
   })
 
   it('throws ZodError on an old-shape baseline missing fingerprints', () => {
-    const oldShape = { apiVersion: '2026-12-16.endive', createdAt: '2026-07-01', score: 90, grade: 'A' }
+    const oldShape = {
+      apiVersion: '2026-12-16.endive',
+      createdAt: '2026-07-01',
+      score: 90,
+      grade: 'A',
+    }
     expect(() => baselineSchema.parse(oldShape)).toThrow(ZodError)
   })
 
   it('parses a legacy baseline (no filter field) and a filtered one; rejects unknown tokens', () => {
-    const legacyShape = { apiVersion: '2026-12-16.endive', createdAt: '2026-07-01', score: 90, grade: 'A', fingerprints: [] }
+    const legacyShape = {
+      apiVersion: '2026-12-16.endive',
+      createdAt: '2026-07-01',
+      score: 90,
+      grade: 'A',
+      fingerprints: [],
+    }
     expect(() => baselineSchema.parse(legacyShape)).not.toThrow()
-    expect(() => baselineSchema.parse({ ...legacyShape, filter: { severity: ['low'], category: ['billing'] } })).not.toThrow()
-    expect(() => baselineSchema.parse({ ...legacyShape, filter: { severity: ['spicy'] } })).toThrow(ZodError)
+    expect(() =>
+      baselineSchema.parse({
+        ...legacyShape,
+        filter: { severity: ['low'], category: ['billing'] },
+      }),
+    ).not.toThrow()
+    expect(() => baselineSchema.parse({ ...legacyShape, filter: { severity: ['spicy'] } })).toThrow(
+      ZodError,
+    )
   })
 })

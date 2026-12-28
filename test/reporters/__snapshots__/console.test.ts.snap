@@ -24,7 +24,7 @@ Findings by category
 
 High (7)
   • Webhook endpoint is disabled
-    Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.
+    Check that the receiver returns a 2xx status, then re-enable the endpoint, or delete it if it is obsolete so it no longer reads as a coverage gap.
   • Insecure (non-HTTPS) webhook URL
     Serve the receiver over HTTPS with a valid certificate and update the endpoint URL to an \`https://\` origin.
   • Test/local webhook endpoint on a live account
@@ -87,6 +87,6 @@ Low (9 rules, 10 findings)
   • No default account tax IDs configured for invoices
     Set default account tax IDs in your invoice settings so they appear on every invoice.
 
-Skipped rules: BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), SUBSCRIPTIONS_PAUSED (requires-deep), SUBSCRIPTION_INVOICE_FINALIZATION_FAILED (requires-deep), PAUSE_ON_FAILURE_WILL_CANCEL (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep), COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (requires-deep)
+Skipped rules: WEBHOOK_DELIVERIES_FAILING (requires-deep), BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), SUBSCRIPTIONS_PAUSED (requires-deep), SUBSCRIPTION_INVOICE_FINALIZATION_FAILED (requires-deep), PAUSE_ON_FAILURE_WILL_CANCEL (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep), COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (requires-deep)
 Suppressed (0)"
 `;

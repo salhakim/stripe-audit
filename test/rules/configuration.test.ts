@@ -64,12 +64,19 @@ function makeSnapshot(over: Partial<StripeAccountSnapshot> = {}): StripeAccountS
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive', provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: 'exclusive',
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
     ...over,
@@ -93,7 +100,15 @@ describe('configurationRules — requires contract', () => {
 
 describe('TAX_SETTINGS_PENDING', () => {
   const tax = (status: 'active' | 'pending', provider = 'stripe') =>
-    makeSnapshot({ taxSettings: { status, defaultTaxBehavior: 'exclusive', provider, headOffice: null, hasActiveRegistration: true } })
+    makeSnapshot({
+      taxSettings: {
+        status,
+        defaultTaxBehavior: 'exclusive',
+        provider,
+        headOffice: null,
+        hasActiveRegistration: true,
+      },
+    })
 
   it("fires once on status 'pending', the state of an account that never set up tax", () => {
     expect(TAX_SETTINGS_PENDING.check(tax('pending'))).toHaveLength(1)
@@ -125,7 +140,13 @@ describe('DEFAULT_TAX_BEHAVIOR_UNSET', () => {
     product: { id: 'prod_1', name: 'Pro', active: true, defaultPrice: 'price_1' },
   }
   const noDefault = (status: 'active' | 'pending', provider = 'stripe') =>
-    ({ status, defaultTaxBehavior: null, provider, headOffice: null, hasActiveRegistration: true }) as const
+    ({
+      status,
+      defaultTaxBehavior: null,
+      provider,
+      headOffice: null,
+      hasActiveRegistration: true,
+    }) as const
 
   it('fires when tax is active, defaultTaxBehavior is null, and an active price is unspecified', () => {
     const findings = DEFAULT_TAX_BEHAVIOR_UNSET.check(
@@ -137,12 +158,21 @@ describe('DEFAULT_TAX_BEHAVIOR_UNSET', () => {
     expect(DEFAULT_TAX_BEHAVIOR_UNSET.requires).toEqual(['tax', 'prices'])
   })
   it('returns [] when every active price sets its own tax behavior', () => {
-    const own = [{ ...unspecifiedPrice, taxBehavior: 'exclusive' }, { ...unspecifiedPrice, id: 'p2', active: false }]
-    expect(DEFAULT_TAX_BEHAVIOR_UNSET.check(makeSnapshot({ taxSettings: noDefault('active'), prices: own }))).toEqual([])
+    const own = [
+      { ...unspecifiedPrice, taxBehavior: 'exclusive' },
+      { ...unspecifiedPrice, id: 'p2', active: false },
+    ]
+    expect(
+      DEFAULT_TAX_BEHAVIOR_UNSET.check(
+        makeSnapshot({ taxSettings: noDefault('active'), prices: own }),
+      ),
+    ).toEqual([])
   })
   it('returns [] when Stripe Tax is pending (tax is not being calculated)', () => {
     expect(
-      DEFAULT_TAX_BEHAVIOR_UNSET.check(makeSnapshot({ taxSettings: noDefault('pending'), prices: [unspecifiedPrice] })),
+      DEFAULT_TAX_BEHAVIOR_UNSET.check(
+        makeSnapshot({ taxSettings: noDefault('pending'), prices: [unspecifiedPrice] }),
+      ),
     ).toEqual([])
   })
   it('names the third-party provider when one calculates tax', () => {
@@ -154,7 +184,17 @@ describe('DEFAULT_TAX_BEHAVIOR_UNSET', () => {
   })
   it('returns [] when a default tax behavior is set, or when tax is not enabled', () => {
     expect(
-      DEFAULT_TAX_BEHAVIOR_UNSET.check(makeSnapshot({ taxSettings: { status: 'active', defaultTaxBehavior: 'inclusive', provider: 'stripe', headOffice: null, hasActiveRegistration: true } })),
+      DEFAULT_TAX_BEHAVIOR_UNSET.check(
+        makeSnapshot({
+          taxSettings: {
+            status: 'active',
+            defaultTaxBehavior: 'inclusive',
+            provider: 'stripe',
+            headOffice: null,
+            hasActiveRegistration: true,
+          },
+        }),
+      ),
     ).toEqual([])
     expect(DEFAULT_TAX_BEHAVIOR_UNSET.check(makeSnapshot({ taxSettings: null }))).toEqual([])
   })
@@ -162,32 +202,52 @@ describe('DEFAULT_TAX_BEHAVIOR_UNSET', () => {
 
 describe('UNBRANDED_RECEIPTS', () => {
   it('fires when both icon and logo are null', () => {
-    expect(UNBRANDED_RECEIPTS.check(makeSnapshot({ account: acct({ branding: { icon: null, logo: null } }) }))).toHaveLength(1)
+    expect(
+      UNBRANDED_RECEIPTS.check(
+        makeSnapshot({ account: acct({ branding: { icon: null, logo: null } }) }),
+      ),
+    ).toHaveLength(1)
   })
   it('returns [] when either icon or logo is set', () => {
-    expect(UNBRANDED_RECEIPTS.check(makeSnapshot({ account: acct({ branding: { icon: 'x', logo: null } }) }))).toEqual([])
+    expect(
+      UNBRANDED_RECEIPTS.check(
+        makeSnapshot({ account: acct({ branding: { icon: 'x', logo: null } }) }),
+      ),
+    ).toEqual([])
   })
 })
 
 describe('DEFAULT_ACCOUNT_TAX_IDS_MISSING', () => {
   it('fires when defaultAccountTaxIdsSet is false', () => {
     expect(
-      DEFAULT_ACCOUNT_TAX_IDS_MISSING.check(makeSnapshot({ account: acct({ defaultAccountTaxIdsSet: false }) })),
+      DEFAULT_ACCOUNT_TAX_IDS_MISSING.check(
+        makeSnapshot({ account: acct({ defaultAccountTaxIdsSet: false }) }),
+      ),
     ).toHaveLength(1)
   })
   it('returns [] when default account tax IDs are set', () => {
-    expect(DEFAULT_ACCOUNT_TAX_IDS_MISSING.check(makeSnapshot({ account: acct({ defaultAccountTaxIdsSet: true }) }))).toEqual([])
+    expect(
+      DEFAULT_ACCOUNT_TAX_IDS_MISSING.check(
+        makeSnapshot({ account: acct({ defaultAccountTaxIdsSet: true }) }),
+      ),
+    ).toEqual([])
   })
 })
 
 describe('STATEMENT_DESCRIPTOR_MISSING', () => {
   it('fires when statementDescriptor is null', () => {
     expect(
-      STATEMENT_DESCRIPTOR_MISSING.check(makeSnapshot({ account: acct({ statementDescriptor: null }) })),
+      STATEMENT_DESCRIPTOR_MISSING.check(
+        makeSnapshot({ account: acct({ statementDescriptor: null }) }),
+      ),
     ).toHaveLength(1)
   })
   it('returns [] when a statement descriptor is set', () => {
-    expect(STATEMENT_DESCRIPTOR_MISSING.check(makeSnapshot({ account: acct({ statementDescriptor: 'ACME' }) }))).toEqual([])
+    expect(
+      STATEMENT_DESCRIPTOR_MISSING.check(
+        makeSnapshot({ account: acct({ statementDescriptor: 'ACME' }) }),
+      ),
+    ).toEqual([])
   })
 })
 
@@ -205,7 +265,11 @@ describe('EVENT_DESTINATIONS_NOT_AUDITED (retired in v0.4)', () => {
 describe('configuration findings — schema completeness', () => {
   it('every emitted finding is schema-complete', () => {
     const snap = makeSnapshot({
-      account: acct({ statementDescriptor: null, branding: { icon: null, logo: null }, defaultAccountTaxIdsSet: false }),
+      account: acct({
+        statementDescriptor: null,
+        branding: { icon: null, logo: null },
+        defaultAccountTaxIdsSet: false,
+      }),
       taxSettings: null,
       webhookEndpoints: [endpoint()],
     })
@@ -240,21 +304,38 @@ describe('TAX_NO_ACTIVE_REGISTRATIONS', () => {
     expect(findings[0].docsUrl).toBe('https://docs.stripe.com/tax/registering')
   })
   it('returns [] when a registration is active, or the list could not be read (null)', () => {
-    expect(TAX_NO_ACTIVE_REGISTRATIONS.check(makeSnapshot({ taxSettings: tax({ hasActiveRegistration: true }) }))).toEqual([])
-    expect(TAX_NO_ACTIVE_REGISTRATIONS.check(makeSnapshot({ taxSettings: tax({ hasActiveRegistration: null }) }))).toEqual([])
+    expect(
+      TAX_NO_ACTIVE_REGISTRATIONS.check(
+        makeSnapshot({ taxSettings: tax({ hasActiveRegistration: true }) }),
+      ),
+    ).toEqual([])
+    expect(
+      TAX_NO_ACTIVE_REGISTRATIONS.check(
+        makeSnapshot({ taxSettings: tax({ hasActiveRegistration: null }) }),
+      ),
+    ).toEqual([])
   })
   it('returns [] when Stripe Tax is pending, or a third-party provider calculates tax', () => {
-    expect(TAX_NO_ACTIVE_REGISTRATIONS.check(makeSnapshot({ taxSettings: tax({ status: 'pending' }) }))).toEqual([])
-    expect(TAX_NO_ACTIVE_REGISTRATIONS.check(makeSnapshot({ taxSettings: tax({ provider: 'avalara' }) }))).toEqual([])
+    expect(
+      TAX_NO_ACTIVE_REGISTRATIONS.check(makeSnapshot({ taxSettings: tax({ status: 'pending' }) })),
+    ).toEqual([])
+    expect(
+      TAX_NO_ACTIVE_REGISTRATIONS.check(
+        makeSnapshot({ taxSettings: tax({ provider: 'avalara' }) }),
+      ),
+    ).toEqual([])
   })
-  it("is a base rule over the tax region only (registrations need tax_settings_read too)", () => {
+  it('is a base rule over the tax region only (registrations need tax_settings_read too)', () => {
     expect(TAX_NO_ACTIVE_REGISTRATIONS.requires).toEqual(['tax'])
     expect(isDeepRule(TAX_NO_ACTIVE_REGISTRATIONS)).toBe(false)
   })
 })
 
 describe('TAX_HEAD_OFFICE_INCOMPLETE', () => {
-  const office = (headOffice: SnapshotTaxSettings['headOffice'], over: Partial<SnapshotTaxSettings> = {}) =>
+  const office = (
+    headOffice: SnapshotTaxSettings['headOffice'],
+    over: Partial<SnapshotTaxSettings> = {},
+  ) =>
     makeSnapshot({
       taxSettings: {
         status: 'active',
@@ -267,26 +348,37 @@ describe('TAX_HEAD_OFFICE_INCOMPLETE', () => {
     })
 
   it('fires on a US head office with only country and state, even with status active', () => {
-    const [finding, ...rest] = TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: 'OR', postalCode: null }))
+    const [finding, ...rest] = TAX_HEAD_OFFICE_INCOMPLETE.check(
+      office({ country: 'US', state: 'OR', postalCode: null }),
+    )
     expect(rest).toEqual([])
     expect(finding.severity).toBe('medium')
     expect(finding.description).toContain('only a country and state (OR)')
     expect(finding.description).toContain('even when the settings report status active')
   })
   it('fires on a US head office with only a country, or a blank postal code', () => {
-    expect(TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: null, postalCode: null }))[0].description).toContain(
-      'only a country.',
-    )
-    expect(TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: 'CA', postalCode: '  ' }))).toHaveLength(1)
+    expect(
+      TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: null, postalCode: null }))[0]
+        .description,
+    ).toContain('only a country.')
+    expect(
+      TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: 'CA', postalCode: '  ' })),
+    ).toHaveLength(1)
   })
   it('returns [] for a supported US address (postal code present) or a non-US head office', () => {
-    expect(TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: null, postalCode: '97712' }))).toEqual([])
-    expect(TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'DE', state: null, postalCode: null }))).toEqual([])
+    expect(
+      TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: null, postalCode: '97712' })),
+    ).toEqual([])
+    expect(
+      TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'DE', state: null, postalCode: null })),
+    ).toEqual([])
   })
   it('returns [] with no head office, or when a third-party provider calculates tax', () => {
     expect(TAX_HEAD_OFFICE_INCOMPLETE.check(office(null))).toEqual([])
     expect(
-      TAX_HEAD_OFFICE_INCOMPLETE.check(office({ country: 'US', state: 'CA', postalCode: null }, { provider: 'anrok' })),
+      TAX_HEAD_OFFICE_INCOMPLETE.check(
+        office({ country: 'US', state: 'CA', postalCode: null }, { provider: 'anrok' }),
+      ),
     ).toEqual([])
   })
 })

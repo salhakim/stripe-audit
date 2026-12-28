@@ -73,12 +73,25 @@ const PORTAL = {
     invoice_history: { enabled: true },
     payment_method_update: { enabled: false },
     subscription_cancel: { enabled: true },
-    subscription_update: { enabled: false, proration_behavior: 'none', default_allowed_updates: ['price'] },
+    subscription_update: {
+      enabled: false,
+      proration_behavior: 'none',
+      default_allowed_updates: ['price'],
+    },
   },
 }
 const TAX = {
   status: 'active',
-  head_office: { address: { country: 'US', state: 'CA', postal_code: '94103', city: null, line1: null, line2: null } },
+  head_office: {
+    address: {
+      country: 'US',
+      state: 'CA',
+      postal_code: '94103',
+      city: null,
+      line1: null,
+      line2: null,
+    },
+  },
 }
 const REGISTRATION = { id: 'taxreg_1', status: 'active', country: 'US' }
 
@@ -156,7 +169,9 @@ function makeStripe(parts: StubParts = {}): Stripe {
     webhookEndpoints: { list: () => list(parts.webhooks ?? [WEBHOOK]) },
     prices: {
       list: () =>
-        parts.pricesError ? listError(parts.pricesError) : list(parts.prices ?? [PRICE_ACTIVE, PRICE_INACTIVE]),
+        parts.pricesError
+          ? listError(parts.pricesError)
+          : list(parts.prices ?? [PRICE_ACTIVE, PRICE_INACTIVE]),
     },
     billingPortal: { configurations: { list: () => list(parts.portals ?? [PORTAL]) } },
     tax: {
@@ -184,6 +199,11 @@ function makeStripe(parts: StubParts = {}): Stripe {
       },
     },
     coupons: { list: () => (parts.coupons ? list(parts.coupons) : v1Denied()) },
+    events: {
+      list: async () => {
+        throw new Stripe.errors.StripePermissionError({ message: 'scope not granted' })
+      },
+    },
   } as unknown as Stripe
 }
 
@@ -205,7 +225,10 @@ describe('fetchAccountSnapshot — base path', () => {
 
   it('populates scopeProbe with all five base regions granted', async () => {
     const snap = await fetch(makeStripe())
-    const granted = snap.scopeProbe.filter((g) => g.granted).map((g) => g.scope).sort()
+    const granted = snap.scopeProbe
+      .filter((g) => g.granted)
+      .map((g) => g.scope)
+      .sort()
     expect(granted).toEqual(
       ['account', 'billing_portal', 'prices', 'tax', 'webhook_endpoints'].sort(),
     )
@@ -225,7 +248,12 @@ describe('fetchAccountSnapshot — base path', () => {
     expect(snap.prices.find((p) => p.id === 'price_active')?.active).toBe(true)
     expect(snap.prices.find((p) => p.id === 'price_inactive')?.active).toBe(false)
     // expanded product mapped; unexpanded id-string product tolerated
-    expect(snap.prices[0].product).toEqual({ id: 'prod_1', name: 'Pro', active: true, defaultPrice: null })
+    expect(snap.prices[0].product).toEqual({
+      id: 'prod_1',
+      name: 'Pro',
+      active: true,
+      defaultPrice: null,
+    })
     expect(snap.prices[1].product.id).toBe('prod_2')
   })
 
@@ -240,11 +268,13 @@ describe('fetchAccountSnapshot — base path', () => {
     expect(snap.portalConfigurations[0].subscriptionUpdateAllowedUpdates).toEqual(['price'])
     // default_return_url absent on the stub → null; present → carried through.
     expect(snap.portalConfigurations[0].defaultReturnUrl).toBeNull()
-    const withUrl = await fetch(makeStripe({ portals: [{ ...PORTAL, default_return_url: 'https://x.test/a' }] }))
+    const withUrl = await fetch(
+      makeStripe({ portals: [{ ...PORTAL, default_return_url: 'https://x.test/a' }] }),
+    )
     expect(withUrl.portalConfigurations[0].defaultReturnUrl).toBe('https://x.test/a')
   })
 
-  it('drops a price\'s own currency from currencyOptions (it is the default, not an extra currency)', async () => {
+  it("drops a price's own currency from currencyOptions (it is the default, not an extra currency)", async () => {
     // Whether Stripe echoes the default currency in an expanded currency_options
     // map is not stated in the cached docs or SDK types; either way it must not
     // make a single-currency price look multi-currency to CROSS_CURRENCY_PRICES.
@@ -252,7 +282,11 @@ describe('fetchAccountSnapshot — base path', () => {
       makeStripe({
         prices: [
           { ...PRICE_ACTIVE, id: 'p_echo', currency_options: { usd: { unit_amount: 1000 } } },
-          { ...PRICE_ACTIVE, id: 'p_multi', currency_options: { usd: { unit_amount: 1000 }, eur: { unit_amount: 900 } } },
+          {
+            ...PRICE_ACTIVE,
+            id: 'p_multi',
+            currency_options: { usd: { unit_amount: 1000 }, eur: { unit_amount: 900 } },
+          },
           { ...PRICE_ACTIVE, id: 'p_none' },
         ],
       }),
@@ -268,7 +302,11 @@ describe('fetchAccountSnapshot — base path', () => {
 describe('fetchAccountSnapshot — tax head office and registrations', () => {
   it('maps head_office.address to country / state / postal code, and null when unset', async () => {
     const snap = await fetch(makeStripe())
-    expect(snap.taxSettings?.headOffice).toEqual({ country: 'US', state: 'CA', postalCode: '94103' })
+    expect(snap.taxSettings?.headOffice).toEqual({
+      country: 'US',
+      state: 'CA',
+      postalCode: '94103',
+    })
     const none = await fetch(makeStripe({ tax: { status: 'pending', head_office: null } }))
     expect(none.taxSettings?.headOffice).toBeNull()
   })
@@ -284,7 +322,10 @@ describe('fetchAccountSnapshot — tax head office and registrations', () => {
 
   it('a refused or unserved registrations list gives null without failing the tax region', async () => {
     const denied = new Stripe.errors.StripePermissionError({ message: 'no tax_settings_read' })
-    const notFound = new Stripe.errors.StripeInvalidRequestError({ message: 'Unrecognized request URL', statusCode: 404 })
+    const notFound = new Stripe.errors.StripeInvalidRequestError({
+      message: 'Unrecognized request URL',
+      statusCode: 404,
+    })
     for (const registrationsError of [denied, notFound]) {
       const snap = await fetch(makeStripe({ registrationsError }))
       expect(snap.taxSettings?.hasActiveRegistration).toBeNull()
@@ -294,9 +335,9 @@ describe('fetchAccountSnapshot — tax head office and registrations', () => {
   })
 
   it('propagates any other registrations error, like every other read', async () => {
-    await expect(fetch(makeStripe({ registrationsError: new Error('500 server error') }))).rejects.toThrow(
-      '500 server error',
-    )
+    await expect(
+      fetch(makeStripe({ registrationsError: new Error('500 server error') })),
+    ).rejects.toThrow('500 server error')
   })
 })
 
@@ -323,7 +364,14 @@ describe('fetchAccountSnapshot — two-speed (base-6 key + deep:true)', () => {
     expect(snap.thinEventDestinations).toBeNull()
     expect(snap.radarSettings).toBeNull()
     expect(snap.coupons).toBeNull()
-    for (const scope of ['subscriptions', 'meters', 'event_destinations', 'coupons'] as const) {
+    expect(snap.undeliveredEvents).toBeNull()
+    for (const scope of [
+      'subscriptions',
+      'meters',
+      'event_destinations',
+      'coupons',
+      'events',
+    ] as const) {
       expect(snap.scopeProbe).toContainEqual({ scope, granted: false })
     }
     // Radar was never attempted (verify-gate DROPPED): no probe entry at all.
@@ -387,7 +435,10 @@ describe('fetchAccountSnapshot — maxListItems config knob', () => {
       webhookEndpoints: { list: () => recording([WEBHOOK]) },
       prices: { list: () => recording([PRICE_ACTIVE]) },
       billingPortal: { configurations: { list: () => recording([PORTAL]) } },
-      tax: { settings: { retrieve: async () => TAX }, registrations: { list: async () => ({ data: [] }) } },
+      tax: {
+        settings: { retrieve: async () => TAX },
+        registrations: { list: async () => ({ data: [] }) },
+      },
       v2: { core: { eventDestinations: { list: () => recording([]) } } },
     } as unknown as Stripe
 
@@ -409,7 +460,10 @@ describe('fetchAccountSnapshot — maxListItems config knob', () => {
       webhookEndpoints: { list: () => recording([WEBHOOK]) },
       prices: { list: () => recording([PRICE_ACTIVE]) },
       billingPortal: { configurations: { list: () => recording([PORTAL]) } },
-      tax: { settings: { retrieve: async () => TAX }, registrations: { list: async () => ({ data: [] }) } },
+      tax: {
+        settings: { retrieve: async () => TAX },
+        registrations: { list: async () => ({ data: [] }) },
+      },
       v2: { core: { eventDestinations: { list: () => recording([]) } } },
     } as unknown as Stripe
 
@@ -450,7 +504,10 @@ describe('fetchAccountSnapshot — autoPagingToArray limit stays within the SDK 
       webhookEndpoints: { list: () => recording([WEBHOOK]) },
       prices: { list: () => recording([PRICE_ACTIVE]) },
       billingPortal: { configurations: { list: () => recording([PORTAL]) } },
-      tax: { settings: { retrieve: async () => TAX }, registrations: { list: async () => ({ data: [] }) } },
+      tax: {
+        settings: { retrieve: async () => TAX },
+        registrations: { list: async () => ({ data: [] }) },
+      },
       v2: { core: { eventDestinations: { list: () => recording([]) } } },
     } as unknown as Stripe
 
@@ -478,9 +535,9 @@ describe('fetchAccountSnapshot — scope probing', () => {
   })
 
   it('propagates a non-permission error rather than swallowing it as a scope signal', async () => {
-    await expect(
-      fetch(makeStripe({ taxError: new Error('500 server error') })),
-    ).rejects.toThrow('500 server error')
+    await expect(fetch(makeStripe({ taxError: new Error('500 server error') }))).rejects.toThrow(
+      '500 server error',
+    )
   })
 })
 

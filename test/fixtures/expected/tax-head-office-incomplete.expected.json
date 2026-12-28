@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "TAX_HEAD_OFFICE_INCOMPLETE"
-  ]
+  "expectedRuleIds": ["TAX_HEAD_OFFICE_INCOMPLETE"]
 }

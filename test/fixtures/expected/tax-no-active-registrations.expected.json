@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "TAX_NO_ACTIVE_REGISTRATIONS"
-  ]
+  "expectedRuleIds": ["TAX_NO_ACTIVE_REGISTRATIONS"]
 }

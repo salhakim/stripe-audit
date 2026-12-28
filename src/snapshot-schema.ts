@@ -22,12 +22,13 @@ const ruleScopeSchema = z.enum([
   'prices',
   'billing_portal',
   'tax',
-  // deep-5
+  // deep
   'subscriptions',
   'radar',
   'meters',
   'event_destinations',
   'coupons',
+  'events',
 ])
 
 const scopeGrantSchema = z.object({
@@ -76,9 +77,7 @@ const snapshotPriceSchema = z.object({
   currency: z.string(),
   unitAmount: z.number().nullable(),
   type: z.enum(['one_time', 'recurring']),
-  recurring: z
-    .object({ interval: z.string(), intervalCount: z.number() })
-    .nullable(),
+  recurring: z.object({ interval: z.string(), intervalCount: z.number() }).nullable(),
   nickname: z.string().nullable(),
   lookupKey: z.string().nullable(),
   customUnitAmount: z.object({ minimum: z.number().nullable() }).nullable(),
@@ -167,6 +166,11 @@ const snapshotCouponSchema = z.object({
   amountOffByCurrency: z.record(z.string(), z.number()),
 })
 
+const undeliveredEventSummarySchema = z.object({
+  byType: z.record(z.string(), z.number()),
+  capped: z.boolean(),
+})
+
 /** The single validation chokepoint for a snapshot — mirrors StripeAccountSnapshot. */
 export const stripeAccountSnapshotSchema = z.object({
   auditScope: z.enum(['base', 'deep']),
@@ -184,6 +188,7 @@ export const stripeAccountSnapshotSchema = z.object({
   thinEventDestinations: z.array(thinEventDestinationSchema).nullable(),
   radarSettings: radarSettingsSchema.nullable(),
   coupons: z.array(snapshotCouponSchema).nullable(),
+  undeliveredEvents: undeliveredEventSummarySchema.nullable(),
 
   scopeProbe: z.array(scopeGrantSchema),
   truncated: z.array(ruleScopeSchema),

@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS"
-  ]
+  "expectedRuleIds": ["COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS"]
 }

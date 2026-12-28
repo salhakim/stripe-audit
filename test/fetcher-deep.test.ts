@@ -2,7 +2,7 @@
  * Deep fetcher unit tests.
  *
  * Pins the two-speed contract: `{deep: false}` constructs ZERO deep requests
- * (spy counts); `{deep: true}` fans out over the four gate-approved regions
+ * (spy counts); `{deep: true}` fans out over the five gate-approved regions
  * under one Promise.allSettled, degrading rejected-on-permission regions to
  * null + `{scope, granted:false}` with no unhandled rejection; and
  * `isPermissionDenied` covers BOTH error generations (v1 StripePermissionError,
@@ -65,25 +65,34 @@ const v1PermissionError = () =>
   new Stripe.errors.StripePermissionError({ message: 'scope not granted' })
 /** The divergent v2 shape: a plain StripeError carrying statusCode 403. */
 const v2PermissionError = () =>
-  new Stripe.errors.StripeError({ message: 'permission denied (v2)', statusCode: 403 }, 'StripeError')
+  new Stripe.errors.StripeError(
+    { message: 'permission denied (v2)', statusCode: 403 },
+    'StripeError',
+  )
 
 interface DeepStub {
   subscriptions?: ReturnType<typeof list | typeof listError>
   meters?: ReturnType<typeof list | typeof listError>
   eventDestinations?: ReturnType<typeof list | typeof listError>
   coupons?: ReturnType<typeof list | typeof listError>
+  events?: () => Promise<unknown>
 }
 
 /** Stub with healthy base regions and spy-wrapped deep list constructors. */
 function makeStripe(deep: DeepStub = {}) {
   const spies = {
-    subscriptions: vi.fn(() => deep.subscriptions ?? list([SUBSCRIPTION_CLASSIC, SUBSCRIPTION_FLEXIBLE])),
+    subscriptions: vi.fn(
+      () => deep.subscriptions ?? list([SUBSCRIPTION_CLASSIC, SUBSCRIPTION_FLEXIBLE]),
+    ),
     meters: vi.fn(() => deep.meters ?? list([METER])),
     eventDestinations: vi.fn(() => deep.eventDestinations ?? list([DESTINATION])),
     coupons: vi.fn(() => deep.coupons ?? list([COUPON])),
+    events: vi.fn(deep.events ?? (async () => ({ data: [], has_more: false }))),
   }
   const stripe = {
-    accounts: { retrieveCurrent: async () => ({ id: 'acct_1', charges_enabled: true, settings: {} }) },
+    accounts: {
+      retrieveCurrent: async () => ({ id: 'acct_1', charges_enabled: true, settings: {} }),
+    },
     webhookEndpoints: { list: () => list([]) },
     prices: { list: () => list([]) },
     billingPortal: { configurations: { list: () => list([]) } },
@@ -95,6 +104,7 @@ function makeStripe(deep: DeepStub = {}) {
     billing: { meters: { list: spies.meters } },
     v2: { core: { eventDestinations: { list: spies.eventDestinations } } },
     coupons: { list: spies.coupons },
+    events: { list: spies.events },
   } as unknown as Stripe
   return { stripe, spies }
 }
@@ -111,6 +121,7 @@ describe('deep fetcher — {deep: false} constructs zero deep requests', () => {
     expect(spies.subscriptions).not.toHaveBeenCalled()
     expect(spies.meters).not.toHaveBeenCalled()
     expect(spies.coupons).not.toHaveBeenCalled()
+    expect(spies.events).not.toHaveBeenCalled()
   })
 
   it('reads event destinations on the base path (webhook_read covers them since v0.4)', async () => {
@@ -151,7 +162,10 @@ describe('event destinations — a 404 marks the region unavailable, never abort
     const { stripe } = makeStripe({ eventDestinations: listError(notFound()) })
     const snap = await fetch(stripe, { deep: true })
     const { skipped } = runRules(snap, ALL_RULES)
-    expect(skipped).toContainEqual({ ruleId: 'METER_ERROR_NOT_MONITORED', reason: 'scope-not-granted' })
+    expect(skipped).toContainEqual({
+      ruleId: 'METER_ERROR_NOT_MONITORED',
+      reason: 'scope-not-granted',
+    })
   })
 
   it('a permission error keeps the denied path (no unavailable flag)', async () => {
@@ -173,7 +187,7 @@ describe('event destinations — a 404 marks the region unavailable, never abort
 })
 
 describe('deep fetcher — {deep: true} fan-out', () => {
-  it('populates all four gate-approved regions and aggregates byBillingMode', async () => {
+  it('populates all five gate-approved regions and aggregates byBillingMode', async () => {
     const { stripe } = makeStripe()
     const snap = await fetch(stripe, { deep: true })
     expect(snap.auditScope).toBe('deep')
@@ -184,8 +198,12 @@ describe('deep fetcher — {deep: true} fan-out', () => {
       // The trialing stub carries no trial_settings → bucketed as the
       // non-at-risk 'create_invoice'; the active one is not counted at all.
       byTrialEndBehavior: { create_invoice: 1 },
-      pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-      unpausableCount: 1, byUnpausableReason: { classic: 1 },
+      pausedCollectionCount: 0,
+      pausedIndefinitelyCount: 0,
+      byPauseReason: {},
+      finalizationFailedCount: 0,
+      unpausableCount: 1,
+      byUnpausableReason: { classic: 1 },
     })
     expect(snap.meters).toEqual([
       { id: 'mtr_1', displayName: 'API calls', status: 'active', eventName: 'api_call' },
@@ -215,7 +233,13 @@ describe('deep fetcher — {deep: true} fan-out', () => {
         amountOffByCurrency: {},
       },
     ])
-    for (const scope of ['subscriptions', 'meters', 'event_destinations', 'coupons'] as const) {
+    for (const scope of [
+      'subscriptions',
+      'meters',
+      'event_destinations',
+      'coupons',
+      'events',
+    ] as const) {
       expect(snap.scopeProbe).toContainEqual({ scope, granted: true })
     }
   })
@@ -269,6 +293,9 @@ describe('deep fetcher — {deep: true} fan-out', () => {
       meters: listError(v1PermissionError()),
       eventDestinations: listError(v2PermissionError()),
       coupons: listError(v1PermissionError()),
+      events: async () => {
+        throw v1PermissionError()
+      },
     })
     const snap = await fetch(stripe, { deep: true })
     expect(snap.auditScope).toBe('deep') // deep regardless of grants
@@ -276,7 +303,14 @@ describe('deep fetcher — {deep: true} fan-out', () => {
     expect(snap.meters).toBeNull()
     expect(snap.thinEventDestinations).toBeNull()
     expect(snap.coupons).toBeNull()
-    for (const scope of ['subscriptions', 'meters', 'event_destinations', 'coupons'] as const) {
+    expect(snap.undeliveredEvents).toBeNull()
+    for (const scope of [
+      'subscriptions',
+      'meters',
+      'event_destinations',
+      'coupons',
+      'events',
+    ] as const) {
       expect(snap.scopeProbe).toContainEqual({ scope, granted: false })
     }
   })
@@ -289,8 +323,12 @@ describe('deep fetcher — {deep: true} fan-out', () => {
       byStatus: {},
       byBillingMode: {},
       byTrialEndBehavior: {},
-      pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-      unpausableCount: 0, byUnpausableReason: {},
+      pausedCollectionCount: 0,
+      pausedIndefinitelyCount: 0,
+      byPauseReason: {},
+      finalizationFailedCount: 0,
+      unpausableCount: 0,
+      byUnpausableReason: {},
     })
     expect(snap.meters).toEqual([])
   })
@@ -365,7 +403,9 @@ describe('deep fetcher — {deep: true} fan-out', () => {
     })
     const snap = await fetch(stripe, { deep: true })
     // Both fields are includable: omitted from list responses unless expanded.
-    expect(spies.coupons).toHaveBeenCalledWith({ expand: ['data.applies_to', 'data.currency_options'] })
+    expect(spies.coupons).toHaveBeenCalledWith({
+      expand: ['data.applies_to', 'data.currency_options'],
+    })
     expect(snap.coupons?.[0].amountOffByCurrency).toEqual({ eur: 900, jpy: 1500 })
   })
 
@@ -392,6 +432,60 @@ describe('deep fetcher — {deep: true} fan-out', () => {
     const snap = await fetch(stripe, { deep: true })
     expect(snap.subscriptionSummary?.pausedCollectionCount).toBe(2)
     expect(snap.subscriptionSummary?.byStatus).toEqual({ active: 3 })
+  })
+
+  it('reads one page of undelivered events from the closed 10-to-3-day window', async () => {
+    const { stripe, spies } = makeStripe()
+    const before = Math.floor(Date.now() / 1000)
+    await fetch(stripe, { deep: true })
+    const after = Math.floor(Date.now() / 1000)
+    expect(spies.events).toHaveBeenCalledTimes(1)
+    const [params] = spies.events.mock.calls[0] as unknown as [
+      { delivery_success: boolean; limit: number; created: { gte: number; lt: number } },
+    ]
+    expect(params.delivery_success).toBe(false)
+    expect(params.limit).toBe(100)
+    // Live retries last 3 days: a younger event may still be delivered.
+    expect(params.created.lt).toBeGreaterThanOrEqual(before - 3 * 86_400)
+    expect(params.created.lt).toBeLessThanOrEqual(after - 3 * 86_400)
+    expect(params.created.lt - params.created.gte).toBe(7 * 86_400)
+  })
+
+  it('keeps only counts per event type: no payload, id or customer data', async () => {
+    const event = (type: string) => ({
+      id: 'evt_SECRET',
+      type,
+      pending_webhooks: 1,
+      data: { object: { id: 'cus_SECRET', email: 'ada@example.com', name: 'Ada Example' } },
+    })
+    const { stripe } = makeStripe({
+      events: async () => ({
+        data: [event('invoice.paid'), event('invoice.paid'), event('customer.updated')],
+        has_more: true,
+      }),
+    })
+    const snap = await fetch(stripe, { deep: true })
+    expect(snap.undeliveredEvents).toEqual({
+      byType: { 'invoice.paid': 2, 'customer.updated': 1 },
+      capped: true,
+    })
+    expect(JSON.stringify(snap)).not.toMatch(/SECRET|ada@example|Ada Example/)
+  })
+
+  it('a key without Events read degrades that region alone and skips its rule', async () => {
+    const { stripe } = makeStripe({
+      events: async () => {
+        throw v1PermissionError()
+      },
+    })
+    const snap = await fetch(stripe, { deep: true })
+    expect(snap.undeliveredEvents).toBeNull()
+    expect(snap.scopeProbe).toContainEqual({ scope: 'events', granted: false })
+    expect(snap.coupons).toHaveLength(1)
+    expect(runRules(snap, ALL_RULES).skipped).toContainEqual({
+      ruleId: 'WEBHOOK_DELIVERIES_FAILING',
+      reason: 'deep-scope-not-granted',
+    })
   })
 
   it('propagates a genuine non-permission deep failure (after all regions settle)', async () => {
@@ -431,7 +525,9 @@ describe('isPermissionDenied — both API generations pinned', () => {
   })
   it('rejects non-permission errors (401 auth, plain Error)', () => {
     expect(
-      isPermissionDenied(new Stripe.errors.StripeAuthenticationError({ message: 'bad key', statusCode: 401 })),
+      isPermissionDenied(
+        new Stripe.errors.StripeAuthenticationError({ message: 'bad key', statusCode: 401 }),
+      ),
     ).toBe(false)
     expect(isPermissionDenied(new Error('network'))).toBe(false)
   })
@@ -471,7 +567,11 @@ describe('deep fetcher — paused, open-ended and finalization-failure aggregate
 
 describe('deep fetcher — subscriptions pause-on-failure could not pause', () => {
   it('counts each unpausable subscription once, split by reason, from the documented fields', async () => {
-    const flexible = { billing_mode: { type: 'flexible' }, collection_method: 'charge_automatically', schedule: null }
+    const flexible = {
+      billing_mode: { type: 'flexible' },
+      collection_method: 'charge_automatically',
+      schedule: null,
+    }
     const { stripe } = makeStripe({
       subscriptions: list([
         { ...flexible, status: 'active' }, // pausable
@@ -480,7 +580,12 @@ describe('deep fetcher — subscriptions pause-on-failure could not pause', () =
         { ...flexible, status: 'active', schedule: 'sub_sched_1' },
         { ...flexible, status: 'active', billing_schedules: [{ key: 'bs_1' }] },
         // two reasons, counted once overall and once per reason
-        { ...flexible, status: 'trialing', billing_mode: { type: 'classic' }, collection_method: 'send_invoice' },
+        {
+          ...flexible,
+          status: 'trialing',
+          billing_mode: { type: 'classic' },
+          collection_method: 'send_invoice',
+        },
         // a trial alone is not a reason: it ends before a renewal payment can fail
         { ...flexible, status: 'trialing' },
         // statuses that never reach a renewal failure are not counted

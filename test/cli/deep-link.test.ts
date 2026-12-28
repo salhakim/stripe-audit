@@ -69,8 +69,9 @@ describe('buildDeepRestrictedKeyLink', () => {
       'Subscriptions',
       'Billing Meters',
       'Coupons',
+      'Events',
     ])
-    expect(scopes).toHaveLength(9)
+    expect(scopes).toHaveLength(10)
   })
 
   it('never requests a Radar permission (verify-gate DROPPED → least privilege, S4)', () => {
@@ -83,6 +84,7 @@ describe('buildDeepRestrictedKeyLink', () => {
     expect(Object.keys(DEEP_SCOPE_PARAMS).sort()).toEqual([
       'coupons',
       'event_destinations',
+      'events',
       'meters',
       'subscriptions',
     ])

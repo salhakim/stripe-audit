@@ -31,7 +31,7 @@ installed at `node_modules/stripe-audit/schemas/report.schema.json`.
 ```jsonc
 {
   "schemaVersion": 1,
-  "version": "0.4.0",                       // stripe-audit version
+  "version": "0.5.0",                       // stripe-audit version
   "stripeApiVersion": "2026-12-16.endive",
   "accountMode": "live",                    // or "test"
   "auditDate": "2026-12-21T22:00:00.000Z",

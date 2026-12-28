@@ -16,7 +16,12 @@
  */
 import chalk from 'chalk'
 import { VERSION } from './version'
-import { buildRestrictedKeyLink, buildDeepRestrictedKeyLink, describePermission } from './deep-link'
+import {
+  buildRestrictedKeyLink,
+  buildDeepRestrictedKeyLink,
+  describePermission,
+  PERMISSION_NOTES,
+} from './deep-link'
 
 /** A horizontal rule sized to the panel width. */
 const RULE = chalk.dim('─'.repeat(64))
@@ -29,7 +34,12 @@ const RULE = chalk.dim('─'.repeat(64))
 export function renderOnboardingPanel(options: { deep?: boolean } = {}): string {
   const link = options.deep ? buildDeepRestrictedKeyLink() : buildRestrictedKeyLink()
   // The exact least-privilege scope checklist: each granted Read, nothing else.
-  const scopeChecklist = link.scopes.map((scope) => `       • ${describePermission(scope)}: Read`).join('\n')
+  const scopeChecklist = link.scopes
+    .map((scope) => {
+      const note = PERMISSION_NOTES[scope]
+      return `       • ${describePermission(scope)}: Read${note ? ` (${note})` : ''}`
+    })
+    .join('\n')
   return [
     RULE,
     `${chalk.bold.cyan('stripe-audit')} ${chalk.dim(`v${VERSION}`)} — read-only Stripe billing audit & lint`,
@@ -38,7 +48,9 @@ export function renderOnboardingPanel(options: { deep?: boolean } = {}): string 
     'Scans your Stripe account for revenue-losing misconfigurations and reports',
     'them as severity-ranked findings — like eslint, for your billing config.',
     '',
-    chalk.green('✓ Read-only — stripe-audit only reads; it never changes anything in your account.'),
+    chalk.green(
+      '✓ Read-only — stripe-audit only reads; it never changes anything in your account.',
+    ),
     '',
     chalk.bold('How to get started:'),
     '  1. Create a read-only key here (Create secret key → custom permissions):',

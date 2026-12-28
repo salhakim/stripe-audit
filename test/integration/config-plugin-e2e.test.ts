@@ -79,18 +79,14 @@ async function drive(args: string[]): Promise<RunResult> {
   const err: string[] = []
   const prevExitCode = process.exitCode
   process.exitCode = undefined
-  const outSpy = vi
-    .spyOn(process.stdout, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      out.push(String(chunk))
-      return true
-    }) as typeof process.stdout.write)
-  const errSpy = vi
-    .spyOn(process.stderr, 'write')
-    .mockImplementation(((chunk: unknown) => {
-      err.push(String(chunk))
-      return true
-    }) as typeof process.stderr.write)
+  const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(((chunk: unknown) => {
+    out.push(String(chunk))
+    return true
+  }) as typeof process.stdout.write)
+  const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(((chunk: unknown) => {
+    err.push(String(chunk))
+    return true
+  }) as typeof process.stderr.write)
   try {
     await cli.buildProgram().parseAsync(args, { from: 'user' })
   } finally {

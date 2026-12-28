@@ -40,8 +40,22 @@ export const DEFAULT_HIGH_AMOUNT_THRESHOLD = 50_000
  * ¥50,000, not ¥500.00.
  */
 const ZERO_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set([
-  'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga',
-  'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf',
+  'bif',
+  'clp',
+  'djf',
+  'gnf',
+  'jpy',
+  'kmf',
+  'krw',
+  'mga',
+  'pyg',
+  'rwf',
+  'ugx',
+  'vnd',
+  'vuv',
+  'xaf',
+  'xof',
+  'xpf',
 ])
 
 /** Currencies with three decimal places, per https://docs.stripe.com/currencies#three-decimal. */
@@ -53,7 +67,11 @@ const THREE_DECIMAL_CURRENCIES: ReadonlySet<string> = new Set(['bhd', 'jod', 'kw
  */
 export function formatMinorAmount(amount: number, currency: string): string {
   const code = currency.toLowerCase()
-  const decimals = ZERO_DECIMAL_CURRENCIES.has(code) ? 0 : THREE_DECIMAL_CURRENCIES.has(code) ? 3 : 2
+  const decimals = ZERO_DECIMAL_CURRENCIES.has(code)
+    ? 0
+    : THREE_DECIMAL_CURRENCIES.has(code)
+      ? 3
+      : 2
   return `${(amount / 10 ** decimals).toFixed(decimals)} ${code.toUpperCase()}`
 }
 
@@ -110,8 +128,7 @@ export const HIGH_PERCENT_COUPON: Rule = defineRule({
             `Coupon '${coupon.name ?? coupon.id}' is valid with percent_off ${coupon.percentOff} ` +
             `(≥ ${threshold}%). A leaked or forgotten giveaway-grade coupon silently erases revenue on ` +
             'every invoice it touches.',
-          remediation:
-            `${COUPON_REMEDIATION} Keep steep discounts on short-lived, single-use promotion codes instead.`,
+          remediation: `${COUPON_REMEDIATION} Keep steep discounts on short-lived, single-use promotion codes instead.`,
           docsUrl: DOCS.coupons,
           affectedResourceId: coupon.id,
           affectedResourceType: 'coupon',
@@ -145,14 +162,17 @@ export const HIGH_AMOUNT_COUPON: Rule = defineRule({
         [coupon.currency, coupon.amountOff],
         ...Object.entries(coupon.amountOffByCurrency),
       ]
-      const over = amounts
-        .filter(([, amount]) => amount >= threshold)
-        .sort(([, a], [, b]) => b - a)
+      const over = amounts.filter(([, amount]) => amount >= threshold).sort(([, a], [, b]) => b - a)
       if (over.length === 0) return []
       const [currency, amount] = over[0]
       // Currency may be null on some coupons — fall back to the raw smallest-unit value.
-      const shown = currency ? formatMinorAmount(amount, currency) : `${amount} (smallest currency unit)`
-      const others = over.length > 1 ? ` (${over.length} of its currency amounts are at or over the threshold)` : ''
+      const shown = currency
+        ? formatMinorAmount(amount, currency)
+        : `${amount} (smallest currency unit)`
+      const others =
+        over.length > 1
+          ? ` (${over.length} of its currency amounts are at or over the threshold)`
+          : ''
       return [
         buildFinding(HIGH_AMOUNT_COUPON, {
           title: `Coupon ${coupon.name ?? coupon.id} takes ${shown} off and is still redeemable`,

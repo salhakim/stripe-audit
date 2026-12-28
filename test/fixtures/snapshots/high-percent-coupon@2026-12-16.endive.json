@@ -5,9 +5,7 @@
   "livemode": false,
   "account": {
     "id": "acct_deep",
-    "defaultAccountTaxIds": [
-      "txi_1"
-    ],
+    "defaultAccountTaxIds": ["txi_1"],
     "statementDescriptor": "ACME INC",
     "branding": {
       "icon": "file_icon",
@@ -53,10 +51,7 @@
       "subscriptionUpdate": true,
       "loginPage": true,
       "subscriptionUpdateProration": "create_prorations",
-      "subscriptionUpdateAllowedUpdates": [
-        "price",
-        "quantity"
-      ],
+      "subscriptionUpdateAllowedUpdates": ["price", "quantity"],
       "defaultReturnUrl": "https://example.com/account"
     }
   ],
@@ -100,9 +95,7 @@
       "id": "ed_alerts",
       "name": "meter alerts",
       "status": "enabled",
-      "enabledEvents": [
-        "v1.billing.meter.error_report_triggered"
-      ],
+      "enabledEvents": ["v1.billing.meter.error_report_triggered"],
       "eventsFrom": null
     }
   ],
@@ -131,6 +124,10 @@
       "amountOffByCurrency": {}
     }
   ],
+  "undeliveredEvents": {
+    "byType": {},
+    "capped": false
+  },
   "scopeProbe": [
     {
       "scope": "account",
@@ -167,6 +164,10 @@
     {
       "scope": "coupons",
       "granted": true
+    },
+    {
+      "scope": "events",
+      "granted": true
     }
   ],
   "truncated": [],
@@ -174,11 +175,7 @@
     "description": "Deep account with a still-valid 95% coupon — triggers HIGH_PERCENT_COUPON only.",
     "capturedAt": "2026-06-24T00:00:00Z",
     "capturedApiVersion": "2026-12-16.endive",
-    "expectedRules": [
-      "HIGH_PERCENT_COUPON"
-    ],
-    "expectedSeverities": [
-      "medium"
-    ]
+    "expectedRules": ["HIGH_PERCENT_COUPON"],
+    "expectedSeverities": ["medium"]
   }
 }

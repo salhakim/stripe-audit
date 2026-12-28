@@ -219,7 +219,9 @@ export const SUBSCRIPTIONS_PAUSED: Rule = defineRule({
       .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
       .map(([reason, count]) => {
         const label = PAUSE_REASONS[reason]
-        return label === undefined ? `${count} with reason '${reason}'` : `${count} because ${label}`
+        return label === undefined
+          ? `${count} with reason '${reason}'`
+          : `${count} because ${label}`
       })
       .join(', ')
     return [
@@ -315,7 +317,9 @@ export const PAUSE_ON_FAILURE_WILL_CANCEL: Rule = defineRule({
     const one = atRisk === 1
     const breakdown = Object.entries(summary.byUnpausableReason)
       .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-      .map(([reason, count]) => `${count} with ${UNPAUSABLE_REASONS[reason] ?? `reason '${reason}'`}`)
+      .map(
+        ([reason, count]) => `${count} with ${UNPAUSABLE_REASONS[reason] ?? `reason '${reason}'`}`,
+      )
       .join(', ')
     return [
       buildFinding(PAUSE_ON_FAILURE_WILL_CANCEL, {

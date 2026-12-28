@@ -38,7 +38,10 @@ function expectValid(report: unknown): void {
 function snapshots(): [string, StripeAccountSnapshot][] {
   return readdirSync(SNAPSHOT_DIR)
     .filter((f) => f.endsWith('.json'))
-    .map((f) => [f, JSON.parse(readFileSync(join(SNAPSHOT_DIR, f), 'utf8')) as StripeAccountSnapshot])
+    .map((f) => [
+      f,
+      JSON.parse(readFileSync(join(SNAPSHOT_DIR, f), 'utf8')) as StripeAccountSnapshot,
+    ])
 }
 
 describe('schemas/report.schema.json', () => {

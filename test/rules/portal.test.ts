@@ -75,12 +75,19 @@ function makeSnapshot(
     webhookEndpoints: [],
     prices,
     portalConfigurations: configs,
-    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: null,
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
   }
@@ -134,7 +141,9 @@ describe('NO_CUSTOMER_PORTAL', () => {
 })
 
 describe('per-feature portal rules (evaluate the default config)', () => {
-  const cases: Array<[typeof PORTAL_PAYMENT_UPDATE_DISABLED, Partial<SnapshotPortalConfiguration>, string]> = [
+  const cases: Array<
+    [typeof PORTAL_PAYMENT_UPDATE_DISABLED, Partial<SnapshotPortalConfiguration>, string]
+  > = [
     [PORTAL_PAYMENT_UPDATE_DISABLED, { paymentMethodUpdate: false }, 'high'],
     [PORTAL_NO_CANCEL_FLOW, { subscriptionCancel: false }, 'medium'],
     [PORTAL_NO_INVOICE_HISTORY, { invoiceHistory: false }, 'medium'],
@@ -162,23 +171,35 @@ describe('per-feature portal rules (evaluate the default config)', () => {
 
 describe('PORTAL_PRORATION_NONE_ON_UPDATE', () => {
   it("fires when subscription updates are enabled but proration is 'none'", () => {
-    const snap = makeSnapshot([pc({ subscriptionUpdate: true, subscriptionUpdateProration: 'none' })])
+    const snap = makeSnapshot([
+      pc({ subscriptionUpdate: true, subscriptionUpdateProration: 'none' }),
+    ])
     expect(PORTAL_PRORATION_NONE_ON_UPDATE.check(snap)).toHaveLength(1)
   })
 
   it('returns [] when the portal allows no subscription change (empty default_allowed_updates)', () => {
     const snap = makeSnapshot([
-      pc({ subscriptionUpdate: true, subscriptionUpdateProration: 'none', subscriptionUpdateAllowedUpdates: [] }),
+      pc({
+        subscriptionUpdate: true,
+        subscriptionUpdateProration: 'none',
+        subscriptionUpdateAllowedUpdates: [],
+      }),
     ])
     expect(PORTAL_PRORATION_NONE_ON_UPDATE.check(snap)).toEqual([])
   })
 
   it("returns [] when proration is 'create_prorations', or when updates are disabled", () => {
     expect(
-      PORTAL_PRORATION_NONE_ON_UPDATE.check(makeSnapshot([pc({ subscriptionUpdate: true, subscriptionUpdateProration: 'create_prorations' })])),
+      PORTAL_PRORATION_NONE_ON_UPDATE.check(
+        makeSnapshot([
+          pc({ subscriptionUpdate: true, subscriptionUpdateProration: 'create_prorations' }),
+        ]),
+      ),
     ).toEqual([])
     expect(
-      PORTAL_PRORATION_NONE_ON_UPDATE.check(makeSnapshot([pc({ subscriptionUpdate: false, subscriptionUpdateProration: 'none' })])),
+      PORTAL_PRORATION_NONE_ON_UPDATE.check(
+        makeSnapshot([pc({ subscriptionUpdate: false, subscriptionUpdateProration: 'none' })]),
+      ),
     ).toEqual([])
   })
 })
@@ -218,11 +239,15 @@ describe('PORTAL_NO_RETURN_URL', () => {
     expect(findings[0].description).toContain('return_url')
   })
   it('treats a blank URL as unset', () => {
-    expect(PORTAL_NO_RETURN_URL.check(makeSnapshot([pc({ defaultReturnUrl: '  ' })]))).toHaveLength(1)
+    expect(PORTAL_NO_RETURN_URL.check(makeSnapshot([pc({ defaultReturnUrl: '  ' })]))).toHaveLength(
+      1,
+    )
   })
   it('returns [] when the default has a return URL, or there is no default portal', () => {
     expect(PORTAL_NO_RETURN_URL.check(makeSnapshot([pc()]))).toEqual([])
-    expect(PORTAL_NO_RETURN_URL.check(makeSnapshot([pc({ isDefault: false, defaultReturnUrl: null })]))).toEqual([])
+    expect(
+      PORTAL_NO_RETURN_URL.check(makeSnapshot([pc({ isDefault: false, defaultReturnUrl: null })])),
+    ).toEqual([])
     expect(PORTAL_NO_RETURN_URL.check(makeSnapshot([]))).toEqual([])
   })
   it('is a base rule', () => {

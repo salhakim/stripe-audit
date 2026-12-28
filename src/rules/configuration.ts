@@ -76,7 +76,8 @@ export const TAX_SETTINGS_PENDING: Rule = defineRule({
         title: 'Stripe Tax is not ready to calculate tax',
         description:
           'Stripe Tax status is pending: required settings such as your head office address are missing, so Stripe cannot calculate tax. If you owe tax on these sales and nothing else calculates it, the liability builds up unnoticed.',
-        remediation: 'Add your head office address (and a preset product tax code) in Settings → Tax to move the status to active. If you handle tax outside Stripe, suppress this rule.',
+        remediation:
+          'Add your head office address (and a preset product tax code) in Settings → Tax to move the status to active. If you handle tax outside Stripe, suppress this rule.',
         docsUrl: DOCS.taxSetup,
         affectedResourceId: null,
         affectedResourceType: 'tax_settings',
@@ -111,7 +112,8 @@ export const TAX_NO_ACTIVE_REGISTRATIONS: Rule = defineRule({
         docsUrl: DOCS.taxRegistrations,
         affectedResourceId: null,
         affectedResourceType: 'tax_settings',
-        estimatedImpact: 'Tax you owe on every sale goes uncollected until a registration is active.',
+        estimatedImpact:
+          'Tax you owe on every sale goes uncollected until a registration is active.',
       }),
     ]
   },
@@ -139,8 +141,7 @@ export const TAX_HEAD_OFFICE_INCOMPLETE: Rule = defineRule({
     return [
       buildFinding(TAX_HEAD_OFFICE_INCOMPLETE, {
         title: 'US head office address cannot be used to calculate tax',
-        description:
-          `The Stripe Tax head office is in the US but has ${has}. Stripe supports a full address or a country and postal code; with only a country and state it can't calculate tax for US customers, even when the settings report status active.`,
+        description: `The Stripe Tax head office is in the US but has ${has}. Stripe supports a full address or a country and postal code; with only a country and state it can't calculate tax for US customers, even when the settings report status active.`,
         remediation:
           'Add at least the postal code to the head office address (Settings → Tax, or head_office[address][postal_code] on the Tax Settings API). A full street address gives the most precise result.',
         docsUrl: DOCS.taxSettingsApi,
@@ -166,7 +167,8 @@ export const UNBRANDED_RECEIPTS: Rule = defineRule({
         title: 'Account branding (icon/logo) not configured',
         description:
           'The account has neither a branding icon nor a logo, so receipts, invoices, and the customer portal render unbranded — eroding trust and increasing dispute risk.',
-        remediation: 'Upload a branding icon and/or logo in the Stripe Dashboard (Settings → Branding).',
+        remediation:
+          'Upload a branding icon and/or logo in the Stripe Dashboard (Settings → Branding).',
         docsUrl: DOCS.account,
         affectedResourceId: snapshot.account.id || null,
         affectedResourceType: 'account',
@@ -189,7 +191,8 @@ export const DEFAULT_ACCOUNT_TAX_IDS_MISSING: Rule = defineRule({
         title: 'No default account tax IDs configured for invoices',
         description:
           'No default account tax IDs are set, so your business tax registration number does not appear on invoices — a compliance gap in many jurisdictions.',
-        remediation: 'Set default account tax IDs in your invoice settings so they appear on every invoice.',
+        remediation:
+          'Set default account tax IDs in your invoice settings so they appear on every invoice.',
         docsUrl: DOCS.account,
         affectedResourceId: snapshot.account.id || null,
         affectedResourceType: 'account',
@@ -212,7 +215,8 @@ export const STATEMENT_DESCRIPTOR_MISSING: Rule = defineRule({
         title: 'No statement descriptor configured',
         description:
           'No statement descriptor is set, so charges may appear on customer card statements without a recognizable name — a leading cause of "I don’t recognize this charge" disputes and chargebacks.',
-        remediation: 'Set a clear statement descriptor in the Stripe Dashboard (Settings → Public details / Payments).',
+        remediation:
+          'Set a clear statement descriptor in the Stripe Dashboard (Settings → Public details / Payments).',
         docsUrl: DOCS.account,
         affectedResourceId: snapshot.account.id || null,
         affectedResourceType: 'account',

@@ -80,9 +80,7 @@ function matchesSuppression(sup: Suppression, finding: SuppressibleFinding): boo
  * (it is simply skipped).
  */
 export function applyIgnore(findings: readonly Finding[], lines: readonly string[]): IgnoreResult {
-  const suppressions = lines
-    .map(parseSuppression)
-    .filter((s): s is Suppression => s !== null)
+  const suppressions = lines.map(parseSuppression).filter((s): s is Suppression => s !== null)
 
   const active: Finding[] = []
   const suppressed: Finding[] = []
@@ -120,9 +118,7 @@ export function findUnusedSuppressions(
   lines: readonly string[],
   suppressed: readonly SuppressibleFinding[],
 ): Suppression[] {
-  const suppressions = lines
-    .map(parseSuppression)
-    .filter((s): s is Suppression => s !== null)
+  const suppressions = lines.map(parseSuppression).filter((s): s is Suppression => s !== null)
   return suppressions.filter(
     (sup) => !suppressed.some((finding) => matchesSuppression(sup, finding)),
   )

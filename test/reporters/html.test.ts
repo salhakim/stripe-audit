@@ -55,7 +55,10 @@ describe('renderHtml — self-contained PRIMARY visual', () => {
     snap.truncated = ['prices', 'tax']
     const run = runRules(snap, ALL_RULES)
     const partial = renderHtml(
-      buildAuditResult(snap, run, { rulesTotal: ALL_RULES.length, auditDate: '2026-06-24T00:00:00.000Z' }),
+      buildAuditResult(snap, run, {
+        rulesTotal: ALL_RULES.length,
+        auditDate: '2026-06-24T00:00:00.000Z',
+      }),
     )
     expect(partial).toMatch(/partial audit/i)
     expect(partial).toMatch(/<code>prices<\/code>/)

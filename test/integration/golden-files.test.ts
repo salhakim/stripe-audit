@@ -12,8 +12,7 @@ const SNAP_DIR = 'test/fixtures/snapshots'
 const EXPECTED_DIR = 'test/fixtures/expected'
 const BASELINE_DIR = 'test/fixtures/baseline'
 
-const loadSnap = (p: string) =>
-  JSON.parse(readFileSync(p, 'utf8')) as StripeAccountSnapshot
+const loadSnap = (p: string) => JSON.parse(readFileSync(p, 'utf8')) as StripeAccountSnapshot
 
 /** The expected-output envelope every `<desc>.expected.json` carries. */
 interface ExpectedEnvelope {
@@ -92,7 +91,9 @@ describe('golden-files — baseline regression seam', () => {
     const beforeIds = firedIds(before)
     const afterIds = firedIds(after)
     expect(beforeIds).toEqual([])
-    expect(afterIds.filter((id) => !beforeIds.includes(id))).toEqual(['STATEMENT_DESCRIPTOR_MISSING'])
+    expect(afterIds.filter((id) => !beforeIds.includes(id))).toEqual([
+      'STATEMENT_DESCRIPTOR_MISSING',
+    ])
   })
 
   it('buildAuditResult carries the baseline block as arrays (regression + newFindings[])', () => {

@@ -66,7 +66,7 @@ STRIPE_SECRET_KEY=rk_live_… npx stripe-audit --output json --fail-on none
 - `--fail-on none` makes a completed audit exit `0`, so the agent reads the report
   instead of treating findings as a failed command. Exit `2` or `3` means the audit
   did not run: read stderr.
-- Add `--deep` to include subscriptions, meters and coupons. The key needs the
+- Add `--deep` to include subscriptions, meters, coupons and undelivered webhook events. The key needs the
   extra permissions; regions it can't read are reported in `denied`.
 - `npx stripe-audit --list-rules --output json` lists every rule, with what it
   checks, why, the fix, the permission it needs and a docs link, without a key.

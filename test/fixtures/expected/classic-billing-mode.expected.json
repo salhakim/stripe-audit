@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "BILLING_MODE_NOT_MIGRATED"
-  ]
+  "expectedRuleIds": ["BILLING_MODE_NOT_MIGRATED"]
 }

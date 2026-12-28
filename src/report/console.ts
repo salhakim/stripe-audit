@@ -125,7 +125,9 @@ function renderSeverityBars(summary: AuditSummary): string[] {
   const lines = ['Findings by severity']
   for (const severity of SEVERITY_ORDER) {
     const glyphs = bar(counts[severity], max, BAR_WIDTH)
-    lines.push(`  ${pad(SEVERITY_LABEL[severity], labelWidth)}  ${SEVERITY_PAINT[severity](glyphs)} ${counts[severity]}`)
+    lines.push(
+      `  ${pad(SEVERITY_LABEL[severity], labelWidth)}  ${SEVERITY_PAINT[severity](glyphs)} ${counts[severity]}`,
+    )
   }
   return lines
 }

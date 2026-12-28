@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="4786" height="1824" viewBox="0 0 4786 1824" role="img" aria-label="stripe-audit --demo terminal output">
-  <rect width="4786" height="1824" rx="8" fill="#0d1117"/>
-  <rect width="4786" height="28" rx="8" fill="#161b22"/>
-  <rect y="20" width="4786" height="8" fill="#161b22"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="5156" height="1824" viewBox="0 0 5156 1824" role="img" aria-label="stripe-audit --demo terminal output">
+  <rect width="5156" height="1824" rx="8" fill="#0d1117"/>
+  <rect width="5156" height="28" rx="8" fill="#161b22"/>
+  <rect y="20" width="5156" height="8" fill="#161b22"/>
   <circle cx="18" cy="14" r="5" fill="#ff5f56"/>
   <circle cx="36" cy="14" r="5" fill="#ffbd2e"/>
   <circle cx="54" cy="14" r="5" fill="#27c93f"/>
-  <text x="2393" y="18" fill="#8b949e" text-anchor="middle" font-size="12">stripe-audit --demo</text>
+  <text x="2578" y="18" fill="#8b949e" text-anchor="middle" font-size="12">stripe-audit --demo</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" xml:space="preserve">
   <text x="20" y="60" fill="#3fb950">stripe-audit</text>
   <text x="20" y="80" fill="#8b949e">Stripe API 2026-12-16.endive · account live · &lt;run timestamp&gt;</text>
@@ -26,7 +26,7 @@
   <text x="20" y="440" fill="#c9d1d9">  pricing        ████████████████████████ 8</text>
   <text x="20" y="480" fill="#ff9800">High (7)</text>
   <text x="20" y="500" fill="#c9d1d9">  • Webhook endpoint is disabled</text>
-  <text x="20" y="520" fill="#c9d1d9">    Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.</text>
+  <text x="20" y="520" fill="#c9d1d9">    Check that the receiver returns a 2xx status, then re-enable the endpoint, or delete it if it is obsolete so it no longer reads as a coverage gap.</text>
   <text x="20" y="540" fill="#c9d1d9">  • Insecure (non-HTTPS) webhook URL</text>
   <text x="20" y="560" fill="#c9d1d9">    Serve the receiver over HTTPS with a valid certificate and update the endpoint URL to an `https://` origin.</text>
   <text x="20" y="580" fill="#c9d1d9">  • Test/local webhook endpoint on a live account</text>
@@ -86,7 +86,7 @@
   <text x="20" y="1700" fill="#c9d1d9">    Upload a branding icon and/or logo in the Stripe Dashboard (Settings → Branding).</text>
   <text x="20" y="1720" fill="#c9d1d9">  • No default account tax IDs configured for invoices</text>
   <text x="20" y="1740" fill="#c9d1d9">    Set default account tax IDs in your invoice settings so they appear on every invoice.</text>
-  <text x="20" y="1780" fill="#c9d1d9">Skipped rules: BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), SUBSCRIPTIONS_PAUSED (requires-deep), SUBSCRIPTION_INVOICE_FINALIZATION_FAILED (requires-deep), PAUSE_ON_FAILURE_WILL_CANCEL (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep), COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (requires-deep)</text>
+  <text x="20" y="1780" fill="#c9d1d9">Skipped rules: WEBHOOK_DELIVERIES_FAILING (requires-deep), BILLING_MODE_NOT_MIGRATED (requires-deep), TRIAL_WITHOUT_PAYMENT_COLLECTION (requires-deep), SUBSCRIPTIONS_PAST_DUE_ACCUMULATING (requires-deep), SUBSCRIPTION_COLLECTION_PAUSED (requires-deep), SUBSCRIPTIONS_PAUSED (requires-deep), SUBSCRIPTION_INVOICE_FINALIZATION_FAILED (requires-deep), PAUSE_ON_FAILURE_WILL_CANCEL (requires-deep), METER_ERROR_NOT_MONITORED (requires-deep), HIGH_PERCENT_COUPON (requires-deep), HIGH_AMOUNT_COUPON (requires-deep), FOREVER_COUPON_STILL_VALID (requires-deep), COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS (requires-deep)</text>
   <text x="20" y="1800" fill="#c9d1d9">Suppressed (0)</text>
   </g>
 </svg>

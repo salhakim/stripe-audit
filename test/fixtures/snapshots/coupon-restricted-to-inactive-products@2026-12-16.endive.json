@@ -5,9 +5,7 @@
   "livemode": false,
   "account": {
     "id": "acct_deep",
-    "defaultAccountTaxIds": [
-      "txi_1"
-    ],
+    "defaultAccountTaxIds": ["txi_1"],
     "statementDescriptor": "ACME INC",
     "branding": {
       "icon": "file_icon",
@@ -75,10 +73,7 @@
       "subscriptionUpdate": true,
       "loginPage": true,
       "subscriptionUpdateProration": "create_prorations",
-      "subscriptionUpdateAllowedUpdates": [
-        "price",
-        "quantity"
-      ],
+      "subscriptionUpdateAllowedUpdates": ["price", "quantity"],
       "defaultReturnUrl": "https://example.com/account"
     }
   ],
@@ -122,9 +117,7 @@
       "id": "ed_alerts",
       "name": "meter alerts",
       "status": "enabled",
-      "enabledEvents": [
-        "v1.billing.meter.error_report_triggered"
-      ],
+      "enabledEvents": ["v1.billing.meter.error_report_triggered"],
       "eventsFrom": null
     }
   ],
@@ -149,12 +142,14 @@
       "currency": null,
       "duration": "once",
       "valid": true,
-      "appliesToProducts": [
-        "prod_legacy"
-      ],
+      "appliesToProducts": ["prod_legacy"],
       "amountOffByCurrency": {}
     }
   ],
+  "undeliveredEvents": {
+    "byType": {},
+    "capped": false
+  },
   "scopeProbe": [
     {
       "scope": "account",
@@ -191,6 +186,10 @@
     {
       "scope": "coupons",
       "granted": true
+    },
+    {
+      "scope": "events",
+      "granted": true
     }
   ],
   "truncated": [],
@@ -198,11 +197,7 @@
     "description": "A valid coupon restricted (applies_to.products) to a product that is inactive, so it can discount nothing a customer can buy.",
     "capturedAt": "2026-12-21T00:00:00Z",
     "capturedApiVersion": "2026-12-16.endive",
-    "expectedRules": [
-      "COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS"
-    ],
-    "expectedSeverities": [
-      "low"
-    ]
+    "expectedRules": ["COUPON_RESTRICTED_TO_INACTIVE_PRODUCTS"],
+    "expectedSeverities": ["low"]
   }
 }

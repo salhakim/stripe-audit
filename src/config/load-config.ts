@@ -107,9 +107,7 @@ export async function loadConfig(options: LoadConfigOptions = {}): Promise<Loade
   if (options.configPath) {
     file = resolve(cwd, options.configPath)
     if (!existsSync(file)) {
-      throw new ConfigError(
-        `config file not found: ${options.configPath} (resolved to ${file})`,
-      )
+      throw new ConfigError(`config file not found: ${options.configPath} (resolved to ${file})`)
     }
   } else {
     const candidates = CONFIG_FILE_NAMES.map((name) => join(cwd, name)).filter(
@@ -219,7 +217,13 @@ async function loadExecutableConfig(file: string, cwd: string): Promise<LoadedCo
         'see docs/writing-plugins.md for the manifest shape',
     )
   }
-  return { cwd, source: 'file', path: file, plugins: bridgePlugins(parsed.data, file), settings: manifestSettings(parsed.data) }
+  return {
+    cwd,
+    source: 'file',
+    path: file,
+    plugins: bridgePlugins(parsed.data, file),
+    settings: manifestSettings(parsed.data),
+  }
 }
 
 /** Bridge a validated manifest to the `resolveRules` plugin set. */

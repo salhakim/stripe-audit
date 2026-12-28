@@ -234,7 +234,8 @@
           "radar",
           "meters",
           "event_destinations",
-          "coupons"
+          "coupons",
+          "events"
         ],
         "description": "A region of the Stripe account the audit reads."
       },
@@ -256,7 +257,8 @@
           "radar",
           "meters",
           "event_destinations",
-          "coupons"
+          "coupons",
+          "events"
         ],
         "description": "A region of the Stripe account the audit reads."
       }

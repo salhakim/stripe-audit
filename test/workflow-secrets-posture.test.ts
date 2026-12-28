@@ -63,7 +63,12 @@ function triggers(lines: Line[]): string[] {
   const onIdx = lines.findIndex((l) => l.indent === 0 && /^"?on"?:/.test(l.text))
   if (onIdx === -1) return []
   const inline = lines[onIdx].text.replace(/^"?on"?:\s*/, '').replace(/\s+#.*$/, '')
-  if (inline) return inline.replace(/[[\]]/g, '').split(',').map((t) => t.trim()).filter(Boolean)
+  if (inline)
+    return inline
+      .replace(/[[\]]/g, '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean)
   const out: string[] = []
   for (let i = onIdx + 1; i < lines.length && lines[i].indent > 0; i++) {
     const m = lines[i].indent === 2 && lines[i].text.match(/^([A-Za-z_]+):/)
@@ -155,7 +160,9 @@ export function checkWorkflow(file: string, yaml: string): string[] {
   if (secretJobs.size > 0) {
     const extra = on.filter((t) => !SECRET_TRIGGERS.has(t))
     if (extra.length) {
-      out.push(`${file}: secret-bearing workflow must trigger only on schedule/workflow_dispatch (has: ${extra.join(', ')})`)
+      out.push(
+        `${file}: secret-bearing workflow must trigger only on schedule/workflow_dispatch (has: ${extra.join(', ')})`,
+      )
     }
   }
   for (const [jobIdx, names] of secretJobs) {
@@ -163,7 +170,9 @@ export function checkWorkflow(file: string, yaml: string): string[] {
     const env = jobEnvironment(lines, jobIdx)
     for (const name of names) {
       if (env !== ALLOWED[name].environment) {
-        out.push(`${file}: job \`${job}\` uses \`${name}\` but declares environment \`${env ?? 'none'}\` (expected \`${ALLOWED[name].environment}\`)`)
+        out.push(
+          `${file}: job \`${job}\` uses \`${name}\` but declares environment \`${env ?? 'none'}\` (expected \`${ALLOWED[name].environment}\`)`,
+        )
       }
     }
     if (unsafeCheckouts(lines, jobIdx).length) {
@@ -191,13 +200,10 @@ describe('workflow secrets posture — real workflows', () => {
     expect(yaml).toMatch(/secrets\.STRIPE_AUDIT_RELEASE_KEY/)
   })
 
-  it.skipIf(!files.includes('weekly-smoke.yml'))(
-    'weekly-smoke.yml really consumes its key',
-    () => {
-      const yaml = readFileSync(join(WORKFLOWS_DIR, 'weekly-smoke.yml'), 'utf8')
-      expect(yaml).toMatch(/secrets\.STRIPE_AUDIT_SMOKE_KEY/)
-    },
-  )
+  it.skipIf(!files.includes('weekly-smoke.yml'))('weekly-smoke.yml really consumes its key', () => {
+    const yaml = readFileSync(join(WORKFLOWS_DIR, 'weekly-smoke.yml'), 'utf8')
+    expect(yaml).toMatch(/secrets\.STRIPE_AUDIT_SMOKE_KEY/)
+  })
 })
 
 // ── self-tests: each rule must fire on a planted violation ────────────────────
@@ -227,26 +233,63 @@ describe('workflow secrets posture — checker self-tests', () => {
   })
 
   it.each([
-    ['a pull_request_target trigger', GOOD.replace('  workflow_dispatch:', '  pull_request_target:'), 'forbidden trigger'],
-    ['a workflow_run trigger', GOOD.replace('  workflow_dispatch:', '  workflow_run:'), 'forbidden trigger'],
-    ['a push trigger on a secret-bearing workflow', GOOD.replace('  workflow_dispatch:', '  push:'), 'must trigger only on'],
-    ['an unknown secret', GOOD.replace('STRIPE_AUDIT_SMOKE_KEY', 'SOME_OTHER_KEY'), 'not on the allowlist'],
-    ['a missing environment', GOOD.replace('    environment: smoke\n', ''), 'declares environment `none`'],
-    ['the wrong environment', GOOD.replace('environment: smoke', 'environment: release'), 'expected `smoke`'],
-    ['persisted checkout credentials', GOOD.replace('          persist-credentials: false\n', ''), 'keeps persisted credentials'],
+    [
+      'a pull_request_target trigger',
+      GOOD.replace('  workflow_dispatch:', '  pull_request_target:'),
+      'forbidden trigger',
+    ],
+    [
+      'a workflow_run trigger',
+      GOOD.replace('  workflow_dispatch:', '  workflow_run:'),
+      'forbidden trigger',
+    ],
+    [
+      'a push trigger on a secret-bearing workflow',
+      GOOD.replace('  workflow_dispatch:', '  push:'),
+      'must trigger only on',
+    ],
+    [
+      'an unknown secret',
+      GOOD.replace('STRIPE_AUDIT_SMOKE_KEY', 'SOME_OTHER_KEY'),
+      'not on the allowlist',
+    ],
+    [
+      'a missing environment',
+      GOOD.replace('    environment: smoke\n', ''),
+      'declares environment `none`',
+    ],
+    [
+      'the wrong environment',
+      GOOD.replace('environment: smoke', 'environment: release'),
+      'expected `smoke`',
+    ],
+    [
+      'persisted checkout credentials',
+      GOOD.replace('          persist-credentials: false\n', ''),
+      'keeps persisted credentials',
+    ],
     [
       'a job-level env secret',
-      GOOD.replace('    environment: smoke\n', '    environment: smoke\n    env:\n      K: ${{ secrets.STRIPE_AUDIT_SMOKE_KEY }}\n'),
+      GOOD.replace(
+        '    environment: smoke\n',
+        '    environment: smoke\n    env:\n      K: ${{ secrets.STRIPE_AUDIT_SMOKE_KEY }}\n',
+      ),
       'step-level env',
     ],
     [
       'a secret passed through with:',
-      GOOD.replace('        env:\n          STRIPE_SECRET_KEY:', '        with:\n          STRIPE_SECRET_KEY:'),
+      GOOD.replace(
+        '        env:\n          STRIPE_SECRET_KEY:',
+        '        with:\n          STRIPE_SECRET_KEY:',
+      ),
       'step-level env',
     ],
     [
       'a secret inline in run:',
-      GOOD.replace('run: node dist/cli.js', 'run: node dist/cli.js --key ${{ secrets.STRIPE_AUDIT_SMOKE_KEY }}'),
+      GOOD.replace(
+        'run: node dist/cli.js',
+        'run: node dist/cli.js --key ${{ secrets.STRIPE_AUDIT_SMOKE_KEY }}',
+      ),
       'step-level env',
     ],
   ])('rejects %s', (_label, yaml, expected) => {

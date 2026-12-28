@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "FOREVER_COUPON_STILL_VALID"
-  ]
+  "expectedRuleIds": ["FOREVER_COUPON_STILL_VALID"]
 }

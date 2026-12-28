@@ -23,8 +23,8 @@
  * A read region a rule depends on, and a restricted key may or may not grant.
  *
  * The **base-6** are everything a minimal read-only key reads in base mode. The
- * **deep-5** are the v0.2 two-speed (`--deep`) regions — never read in base mode.
- * A rule's base/deep tier is DERIVED (deep ⇔ any required region is a deep-5), so
+ * **deep** ones are the v0.2 two-speed (`--deep`) regions — never read in base mode.
+ * A rule's base/deep tier is DERIVED (deep ⇔ any required region is a deep one), so
  * there is no separate stored tier flag.
  */
 export type RuleScope =
@@ -35,7 +35,7 @@ export type RuleScope =
   | 'prices'
   | 'billing_portal'
   | 'tax'
-  // deep-5 — `--deep` regions; never read in base mode, except event_destinations
+  // deep — `--deep` regions; never read in base mode, except event_destinations
   | 'subscriptions'
   | 'radar'
   | 'meters'
@@ -45,6 +45,8 @@ export type RuleScope =
   // 5th deep region — coupon cluster routed deep by a verify-gate verdict
   // (the COUPON_SCOPE readability verify-gate: coupons need a 7th+ RAK permission)
   | 'coupons'
+  // Undelivered webhook events (`event_read`). Aggregate counts only.
+  | 'events'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Base-region snapshot shapes (6-scope readable)
@@ -337,6 +339,20 @@ export interface SnapshotCoupon {
   amountOffByCurrency: Record<string, number>
 }
 
+/**
+ * Events Stripe gave up delivering to at least one webhook endpoint or event
+ * destination (`GET /v1/events?delivery_success=false`), created inside a fixed
+ * window that ends 3 days ago, when Stripe's live-mode retries are over (drives
+ * WEBHOOK_DELIVERIES_FAILING).
+ *
+ * Counts per event type only. An event's payload is a copy of the changed object
+ * and can hold customer details, so nothing else from it enters the snapshot.
+ */
+export interface UndeliveredEventSummary {
+  byType: Record<string, number>
+  /** True when more undelivered events existed than the single page that was read. */
+  capped: boolean
+}
 // ─────────────────────────────────────────────────────────────────────────────
 // The snapshot
 // ─────────────────────────────────────────────────────────────────────────────
@@ -401,6 +417,8 @@ export interface StripeAccountSnapshot {
   radarSettings: RadarSettings | null
   /** Coupon cluster — routed deep (the COUPON_SCOPE readability verify-gate). */
   coupons: SnapshotCoupon[] | null
+  /** Undelivered webhook events, as counts by type. null when `events` was not read. */
+  undeliveredEvents: UndeliveredEventSummary | null
 
   /** Which scopes the key actually granted, derived from caught fetch errors. */
   scopeProbe: ScopeGrant[]
@@ -478,7 +496,7 @@ export interface Finding {
  * An audit rule — a pure predicate over a snapshot that emits zero or more findings.
  *
  * `requires` lists the data regions the rule reads; the base/deep tier is DERIVED
- * (a rule is deep iff any required region is one of the deep-5 `RuleScope`s), so
+ * (a rule is deep iff any required region is a deep `RuleScope`), so
  * there is NO separate stored tier field. The 2nd `check` param is optional: a
  * `check(snapshot) => Finding[]` literal still satisfies this contract.
  */

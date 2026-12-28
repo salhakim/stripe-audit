@@ -49,7 +49,8 @@ function renderFindingCard(group: FindingGroup): string {
     ? `<p class="impact">Impact: ${escapeHtml(finding.estimatedImpact)}</p>`
     : ''
   const sample = describeSample(group)
-  const affects = sample !== '' ? `<p class="affects">Affects ${group.count}: ${escapeHtml(sample)}</p>` : ''
+  const affects =
+    sample !== '' ? `<p class="affects">Affects ${group.count}: ${escapeHtml(sample)}</p>` : ''
   return [
     `<article class="finding sev-${finding.severity}" data-severity="${finding.severity}" data-category="${escapeAttr(finding.category)}">`,
     `  <h3>${escapeHtml(group.title)}</h3>`,
@@ -100,7 +101,9 @@ function renderCoverage(result: AuditResult): string {
   }
   if (result.truncated.length === 0) {
     if (!result.filter && !result.denied) {
-      sections.push('<p class="coverage coverage-full">Full audit — every region scanned within limits.</p>')
+      sections.push(
+        '<p class="coverage coverage-full">Full audit — every region scanned within limits.</p>',
+      )
     }
     return sections.join('\n')
   }
@@ -166,7 +169,9 @@ function renderSkipped(result: AuditResult): string {
     return '<section class="skipped"><h2>Skipped rules</h2><p>None — every applicable rule ran. A skipped rule is never counted as passed.</p></section>'
   }
   const items = result.skipped
-    .map((entry) => `<li><code>${escapeHtml(entry.ruleId)}</code> — ${escapeHtml(entry.reason)}</li>`)
+    .map(
+      (entry) => `<li><code>${escapeHtml(entry.ruleId)}</code> — ${escapeHtml(entry.reason)}</li>`,
+    )
     .join('')
   return `<section class="skipped"><h2>Skipped rules</h2><ul>${items}</ul></section>`
 }

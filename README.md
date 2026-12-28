@@ -10,7 +10,7 @@
 Webhooks that miss failed-payment events, a customer portal that can't update a
 card, prices with no tax behavior, Stripe Tax with no registration: each finding
 names the object, says why it costs money, and gives the one change that fixes it.
-48 rules; stripe-audit **never writes to Stripe**.
+49 rules; stripe-audit **never writes to Stripe**.
 
 ![stripe-audit --demo: a graded report of billing findings](assets/demo.svg)
 
@@ -47,7 +47,8 @@ permissions and nothing else:
 | **Tax** (`tax_settings_read`) | Stripe Tax settings and registrations |
 
 `--deep` also reads **Subscriptions** (`subscription_read`), **Billing Meters**
-(`billing_meter_read`) and **Coupons** (`coupon_read`). If the key can't read a
+(`billing_meter_read`), **Coupons** (`coupon_read`) and **Events** (`event_read`).
+Each one is optional: if the key can't read a
 region, its rules are listed as skipped, never as passed.
 [docs/scopes-reference.md](docs/scopes-reference.md) maps every permission to its rules.
 
@@ -56,7 +57,7 @@ region, its rules are listed as skipped, never as passed.
 | Flag | What it does |
 |---|---|
 | `--demo` | Audit bundled sample data. No key, no network. |
-| `--deep` | Also audit subscriptions, meters and coupons. |
+| `--deep` | Also audit subscriptions, meters, coupons and undelivered webhook events. |
 | `--output <format>` | `console` (default), `json`, `markdown`, `html` or `badge`. |
 | `--fail-on <level>` | Exit `1` on a finding at or above `critical`, `high` (default), `medium` or `low`; `none` never fails. |
 | `--write-baseline <file>` · `--baseline <file>` | Accept today's findings, then fail only on new ones. See [baseline](docs/baseline.md). |

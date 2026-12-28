@@ -64,6 +64,7 @@ module.exports = {
   meters: null,
   thinEventDestinations: [], // base region since v0.4
   radarSettings: null,
+  undeliveredEvents: null, // deep region `events`
   scopeProbe: [
     { scope: 'account', granted: true },
     { scope: 'webhook_endpoints', granted: true },

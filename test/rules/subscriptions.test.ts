@@ -51,6 +51,7 @@ function snapWith(summary: SubscriptionSummary | null): StripeAccountSnapshot {
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [{ scope: 'subscriptions', granted: summary !== null }],
     truncated: [],
   }
@@ -62,8 +63,12 @@ const fleet = (byTrialEndBehavior: Record<string, number>): SubscriptionSummary 
   byStatus: { active: 7, trialing: 3 },
   byBillingMode: { flexible: 10 },
   byTrialEndBehavior,
-  pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-  unpausableCount: 0, byUnpausableReason: {},
+  pausedCollectionCount: 0,
+  pausedIndefinitelyCount: 0,
+  byPauseReason: {},
+  finalizationFailedCount: 0,
+  unpausableCount: 0,
+  byUnpausableReason: {},
 })
 
 describe('TRIAL_WITHOUT_PAYMENT_COLLECTION', () => {
@@ -88,7 +93,7 @@ describe('TRIAL_WITHOUT_PAYMENT_COLLECTION', () => {
     expect(findings[0].description).not.toContain("'cancel'")
   })
 
-  it("sums cancel + pause into one finding and names both behaviors", () => {
+  it('sums cancel + pause into one finding and names both behaviors', () => {
     const findings = TRIAL_WITHOUT_PAYMENT_COLLECTION.check(fleetSnap({ cancel: 2, pause: 3 }))
     expect(findings).toHaveLength(1)
     expect(findings[0].title).toContain('5')
@@ -96,7 +101,7 @@ describe('TRIAL_WITHOUT_PAYMENT_COLLECTION', () => {
     expect(findings[0].description).toContain("3 set to 'pause'")
   })
 
-  it("counts an at-risk trial alongside healthy ones without inflating the count", () => {
+  it('counts an at-risk trial alongside healthy ones without inflating the count', () => {
     const findings = TRIAL_WITHOUT_PAYMENT_COLLECTION.check(
       fleetSnap({ cancel: 1, create_invoice: 9 }),
     )
@@ -124,8 +129,12 @@ describe('TRIAL_WITHOUT_PAYMENT_COLLECTION', () => {
           byStatus: {},
           byBillingMode: {},
           byTrialEndBehavior: {},
-          pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-          unpausableCount: 0, byUnpausableReason: {},
+          pausedCollectionCount: 0,
+          pausedIndefinitelyCount: 0,
+          byPauseReason: {},
+          finalizationFailedCount: 0,
+          unpausableCount: 0,
+          byUnpausableReason: {},
         }),
       ),
     ).toEqual([])
@@ -149,8 +158,12 @@ function statusSnap(byStatus: Record<string, number>): StripeAccountSnapshot {
     byStatus,
     byBillingMode: { flexible: total },
     byTrialEndBehavior: {},
-    pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-    unpausableCount: 0, byUnpausableReason: {},
+    pausedCollectionCount: 0,
+    pausedIndefinitelyCount: 0,
+    byPauseReason: {},
+    finalizationFailedCount: 0,
+    unpausableCount: 0,
+    byUnpausableReason: {},
   })
 }
 
@@ -187,7 +200,9 @@ describe('SUBSCRIPTIONS_PAST_DUE_ACCUMULATING', () => {
   })
 
   it('stays advisory — it never asserts a misconfiguration it cannot observe', () => {
-    const [finding] = SUBSCRIPTIONS_PAST_DUE_ACCUMULATING.check(statusSnap({ active: 1, past_due: 1 }))
+    const [finding] = SUBSCRIPTIONS_PAST_DUE_ACCUMULATING.check(
+      statusSnap({ active: 1, past_due: 1 }),
+    )
     // The retry policy is Dashboard-only (SMART_RETRIES_DISABLED is unbuildable),
     // so the copy must say "verify", never "you have not configured retries".
     expect(finding.description).toContain('not proof of a misconfiguration')
@@ -196,7 +211,9 @@ describe('SUBSCRIPTIONS_PAST_DUE_ACCUMULATING', () => {
 
   it('is clean when no subscription is past_due or unpaid', () => {
     expect(
-      SUBSCRIPTIONS_PAST_DUE_ACCUMULATING.check(statusSnap({ active: 5, trialing: 2, canceled: 3 })),
+      SUBSCRIPTIONS_PAST_DUE_ACCUMULATING.check(
+        statusSnap({ active: 5, trialing: 2, canceled: 3 }),
+      ),
     ).toEqual([])
   })
 
@@ -212,8 +229,12 @@ describe('SUBSCRIPTIONS_PAST_DUE_ACCUMULATING', () => {
           byStatus: {},
           byBillingMode: {},
           byTrialEndBehavior: {},
-          pausedCollectionCount: 0, pausedIndefinitelyCount: 0, byPauseReason: {}, finalizationFailedCount: 0,
-          unpausableCount: 0, byUnpausableReason: {},
+          pausedCollectionCount: 0,
+          pausedIndefinitelyCount: 0,
+          byPauseReason: {},
+          finalizationFailedCount: 0,
+          unpausableCount: 0,
+          byUnpausableReason: {},
         }),
       ),
     ).toEqual([])
@@ -232,8 +253,12 @@ function pausedSnap(total: number, paused: number): StripeAccountSnapshot {
     byStatus: { active: total },
     byBillingMode: { flexible: total },
     byTrialEndBehavior: {},
-    pausedCollectionCount: paused, pausedIndefinitelyCount: paused, byPauseReason: {}, finalizationFailedCount: 0,
-    unpausableCount: 0, byUnpausableReason: {},
+    pausedCollectionCount: paused,
+    pausedIndefinitelyCount: paused,
+    byPauseReason: {},
+    finalizationFailedCount: 0,
+    unpausableCount: 0,
+    byUnpausableReason: {},
   })
 }
 
@@ -288,22 +313,35 @@ describe('SUBSCRIPTION_COLLECTION_PAUSED', () => {
 describe('SUBSCRIPTION_COLLECTION_PAUSED — open-ended vs scheduled', () => {
   const withIndefinite = (pausedIndefinitelyCount: number) => {
     const snap = pausedSnap(12, 3)
-    return { ...snap, subscriptionSummary: { ...snap.subscriptionSummary!, pausedIndefinitelyCount } }
+    return {
+      ...snap,
+      subscriptionSummary: { ...snap.subscriptionSummary!, pausedIndefinitelyCount },
+    }
   }
   it('counts the pauses that have no resumes_at', () => {
-    expect(SUBSCRIPTION_COLLECTION_PAUSED.check(withIndefinite(2))[0].description).toContain('2 of them have no resumes_at')
+    expect(SUBSCRIPTION_COLLECTION_PAUSED.check(withIndefinite(2))[0].description).toContain(
+      '2 of them have no resumes_at',
+    )
   })
   it('says so when every pause ends on its own', () => {
-    expect(SUBSCRIPTION_COLLECTION_PAUSED.check(withIndefinite(0))[0].description).toContain('restarts on its own')
+    expect(SUBSCRIPTION_COLLECTION_PAUSED.check(withIndefinite(0))[0].description).toContain(
+      'restarts on its own',
+    )
   })
 })
 
 describe('SUBSCRIPTIONS_PAUSED', () => {
   const snap = (paused: number, byPauseReason: Record<string, number> = {}) =>
-    snapWith({ ...fleet({}), byStatus: { active: 10 - paused, ...(paused > 0 && { paused }) }, byPauseReason })
+    snapWith({
+      ...fleet({}),
+      byStatus: { active: 10 - paused, ...(paused > 0 && { paused }) },
+      byPauseReason,
+    })
 
   it('fires ONE low finding with a plain-language breakdown, largest first', () => {
-    const findings = SUBSCRIPTIONS_PAUSED.check(snap(3, { pause_requested: 1, final_payment_failure: 2 }))
+    const findings = SUBSCRIPTIONS_PAUSED.check(
+      snap(3, { pause_requested: 1, final_payment_failure: 2 }),
+    )
     expect(findings).toHaveLength(1)
     expect(findings[0].severity).toBe('low')
     expect(findings[0].description).toContain(
@@ -311,7 +349,9 @@ describe('SUBSCRIPTIONS_PAUSED', () => {
     )
   })
   it('still fires, naming the raw value, for a reason it does not know', () => {
-    expect(SUBSCRIPTIONS_PAUSED.check(snap(1, { new_reason: 1 }))[0].description).toContain("reason 'new_reason'")
+    expect(SUBSCRIPTIONS_PAUSED.check(snap(1, { new_reason: 1 }))[0].description).toContain(
+      "reason 'new_reason'",
+    )
   })
   it('is clean with none paused, for paused COLLECTION, and on a refused region', () => {
     expect(SUBSCRIPTIONS_PAUSED.check(snap(0))).toEqual([])
@@ -321,7 +361,8 @@ describe('SUBSCRIPTIONS_PAUSED', () => {
 })
 
 describe('SUBSCRIPTION_INVOICE_FINALIZATION_FAILED', () => {
-  const snap = (finalizationFailedCount: number) => snapWith({ ...fleet({}), finalizationFailedCount })
+  const snap = (finalizationFailedCount: number) =>
+    snapWith({ ...fleet({}), finalizationFailedCount })
 
   it('fires ONE high finding when any subscription requires attention', () => {
     const findings = SUBSCRIPTION_INVOICE_FINALIZATION_FAILED.check(snap(2))
@@ -359,15 +400,21 @@ describe('PAUSE_ON_FAILURE_WILL_CANCEL', () => {
     expect(f.affectedResourceId).toBeNull()
   })
   it('counts first_payment_failure as evidence too', () => {
-    expect(PAUSE_ON_FAILURE_WILL_CANCEL.check(summary({ first_payment_failure: 1 }, 1, { schedule: 1 }))).toHaveLength(1)
+    expect(
+      PAUSE_ON_FAILURE_WILL_CANCEL.check(summary({ first_payment_failure: 1 }, 1, { schedule: 1 })),
+    ).toHaveLength(1)
   })
   it('returns [] with no failure-pause evidence (other pause reasons do not count)', () => {
     expect(
-      PAUSE_ON_FAILURE_WILL_CANCEL.check(summary({ pause_requested: 4, trial_end_without_payment_method: 1 }, 3, { classic: 3 })),
+      PAUSE_ON_FAILURE_WILL_CANCEL.check(
+        summary({ pause_requested: 4, trial_end_without_payment_method: 1 }, 3, { classic: 3 }),
+      ),
     ).toEqual([])
   })
   it('returns [] when every subscription can pause, or the region is null', () => {
-    expect(PAUSE_ON_FAILURE_WILL_CANCEL.check(summary({ final_payment_failure: 2 }, 0, {}))).toEqual([])
+    expect(
+      PAUSE_ON_FAILURE_WILL_CANCEL.check(summary({ final_payment_failure: 2 }, 0, {})),
+    ).toEqual([])
     expect(PAUSE_ON_FAILURE_WILL_CANCEL.check(snapWith(null))).toEqual([])
   })
   it('is a deep rule over the subscription aggregates', () => {

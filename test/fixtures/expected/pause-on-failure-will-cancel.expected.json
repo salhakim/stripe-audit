@@ -1,6 +1,3 @@
 {
-  "expectedRuleIds": [
-    "PAUSE_ON_FAILURE_WILL_CANCEL",
-    "SUBSCRIPTIONS_PAUSED"
-  ]
+  "expectedRuleIds": ["PAUSE_ON_FAILURE_WILL_CANCEL", "SUBSCRIPTIONS_PAUSED"]
 }

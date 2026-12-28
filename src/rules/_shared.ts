@@ -14,7 +14,9 @@ import type { SnapshotTaxSettings, StripeAccountSnapshot, ThinEventDestination }
 
 /** True when the destination receives the owning account's own events. */
 export function receivesOwnEvents(dest: Pick<ThinEventDestination, 'eventsFrom'>): boolean {
-  return dest.eventsFrom === null || dest.eventsFrom.length === 0 || dest.eventsFrom.includes('@self')
+  return (
+    dest.eventsFrom === null || dest.eventsFrom.length === 0 || dest.eventsFrom.includes('@self')
+  )
 }
 
 /**

@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "TRIAL_WITHOUT_PAYMENT_COLLECTION"
-  ]
+  "expectedRuleIds": ["TRIAL_WITHOUT_PAYMENT_COLLECTION"]
 }

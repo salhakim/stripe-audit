@@ -106,7 +106,7 @@ function rulesSection() {
     '## Deep rules (`--deep`)',
     '',
     wrap(
-      "Deep rules read subscriptions, billing meters or coupons, and run only under `npx stripe-audit --deep` with the matching read permissions granted (see the [scopes reference](scopes-reference.md)). In a base run they are listed in the report's skipped section, never counted as passed.",
+      "Deep rules read subscriptions, billing meters, coupons or undelivered events, and run only under `npx stripe-audit --deep` with the matching read permissions granted (see the [scopes reference](scopes-reference.md)). In a base run they are listed in the report's skipped section, never counted as passed.",
       '',
       '',
     ),
@@ -130,7 +130,7 @@ function rulesSection() {
       const evidence = /^https?:\/\//.test(d.evidence)
         ? `[link](${d.evidence})`
         : `[${d.evidence}](${d.evidence.replace(/^docs\//, '')})`
-      return `| \`${d.id}\` | ${d.category} | ${d.reason.replace(/\|/g, '\\|')} | ${evidence} |`
+      return `| \`${d.id}\` | ${d.category} | ${d.reason.replace(/[\\|]/g, '\\$&')} | ${evidence} |`
     }),
   )
   return out.join('\n')

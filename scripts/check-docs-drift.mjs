@@ -107,13 +107,22 @@ function checkApiVersion() {
       })
   }
   if (existsSync(CHANGELOG)) {
-    const compat = readFileSync(CHANGELOG, 'utf8').split(COMPAT_HEADING)[1]
+    const changelog = readFileSync(CHANGELOG, 'utf8')
+    const compat = changelog.split(COMPAT_HEADING)[1]
     const newest = compat?.match(API_LITERAL)?.[0]
     if (newest !== undefined && normalize(newest) !== canonical) {
       failures.push(
         `CHANGELOG.md — the newest "Stripe API compatibility" row says \`${newest}\` ` +
           `(canonical is \`${canonical}\` from \`stripe-audit -v\`).`,
       )
+    }
+    // Every released version needs its compatibility row and its link reference;
+    // both were forgotten at 0.4.0 because nothing checked.
+    for (const [, version] of changelog.matchAll(/^## \[(\d+\.\d+\.\d+)\]/gm)) {
+      if (!compat?.includes(`| ${version} |`))
+        failures.push(`CHANGELOG.md — no "Stripe API compatibility" row for ${version}.`)
+      if (!changelog.includes(`\n[${version}]: `))
+        failures.push(`CHANGELOG.md — no link reference \`[${version}]: …\` at the end.`)
     }
   }
   if (found === 0) {

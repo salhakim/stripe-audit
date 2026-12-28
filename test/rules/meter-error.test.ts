@@ -56,6 +56,7 @@ function snapWith(
     thinEventDestinations: destinations,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [
       { scope: 'meters', granted: meters !== null },
       { scope: 'event_destinations', granted: destinations !== null },
@@ -94,7 +95,10 @@ describe('METER_ERROR_NOT_MONITORED', () => {
   it('a disabled destination does NOT count as a listener', () => {
     expect(
       METER_ERROR_NOT_MONITORED.check(
-        snapWith([ACTIVE_METER], [listener(['v1.billing.meter.error_report_triggered'], 'disabled')]),
+        snapWith(
+          [ACTIVE_METER],
+          [listener(['v1.billing.meter.error_report_triggered'], 'disabled')],
+        ),
       ),
     ).toHaveLength(1)
   })
@@ -117,10 +121,13 @@ describe('METER_ERROR_NOT_MONITORED', () => {
 })
 
 describe('METER_ERROR_NOT_MONITORED — events_from', () => {
-  it('counts a listener only when it receives this account\'s own events (@self or absent)', () => {
+  it("counts a listener only when it receives this account's own events (@self or absent)", () => {
     const fires = (eventsFrom: string[] | null) =>
       METER_ERROR_NOT_MONITORED.check(
-        snapWith([ACTIVE_METER], [listener(['v1.billing.meter.error_report_triggered'], 'enabled', eventsFrom)]),
+        snapWith(
+          [ACTIVE_METER],
+          [listener(['v1.billing.meter.error_report_triggered'], 'enabled', eventsFrom)],
+        ),
       ).length
     expect(fires(null)).toBe(0)
     expect(fires(['@self'])).toBe(0)

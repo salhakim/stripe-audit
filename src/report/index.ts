@@ -69,9 +69,4 @@ export {
 export { stripAnsi, isColorTty, stripControl } from './tty'
 export { escapeHtml, escapeAttr, escapeXml, escapeMd } from './escape'
 export { buildAuditResult, describeFilter } from './result'
-export type {
-  AuditResult,
-  AuditSummary,
-  BaselineDelta,
-  BuildAuditResultOptions,
-} from './result'
+export type { AuditResult, AuditSummary, BaselineDelta, BuildAuditResultOptions } from './result'

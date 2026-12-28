@@ -5,9 +5,7 @@
   "livemode": false,
   "account": {
     "id": "acct_baseline",
-    "defaultAccountTaxIds": [
-      "txi_1"
-    ],
+    "defaultAccountTaxIds": ["txi_1"],
     "statementDescriptor": "ACME INC",
     "branding": {
       "icon": "file_icon",
@@ -53,10 +51,7 @@
       "subscriptionUpdate": true,
       "loginPage": true,
       "subscriptionUpdateProration": "create_prorations",
-      "subscriptionUpdateAllowedUpdates": [
-        "price",
-        "quantity"
-      ],
+      "subscriptionUpdateAllowedUpdates": ["price", "quantity"],
       "defaultReturnUrl": "https://example.com/account"
     }
   ],
@@ -76,6 +71,7 @@
   "thinEventDestinations": [],
   "radarSettings": null,
   "coupons": null,
+  "undeliveredEvents": null,
   "scopeProbe": [
     {
       "scope": "account",

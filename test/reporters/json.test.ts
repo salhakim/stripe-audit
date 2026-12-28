@@ -90,7 +90,12 @@ describe('renderJson — canonical machine shape', () => {
     snap.truncated = ['prices']
     const run = runRules(snap, ALL_RULES)
     const capped = JSON.parse(
-      renderJson(buildAuditResult(snap, run, { rulesTotal: ALL_RULES.length, auditDate: '2026-06-24T00:00:00.000Z' })),
+      renderJson(
+        buildAuditResult(snap, run, {
+          rulesTotal: ALL_RULES.length,
+          auditDate: '2026-06-24T00:00:00.000Z',
+        }),
+      ),
     )
     expect(capped.truncated).toEqual(['prices'])
   })

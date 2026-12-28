@@ -45,6 +45,16 @@ export const PERMISSION_IDS: Readonly<Record<string, string>> = {
   Subscriptions: 'subscription_read',
   'Billing Meters': 'billing_meter_read',
   Coupons: 'coupon_read',
+  Events: 'event_read',
+}
+
+/**
+ * What to tell someone before they grant a permission that reads more than the audit
+ * keeps. An event holds a copy of the object it is about, and Stripe has no narrower
+ * permission for delivery status, so granting it must be an informed choice.
+ */
+export const PERMISSION_NOTES: Readonly<Record<string, string>> = {
+  Events: 'optional; events can include customer details',
 }
 
 /** The documented Stripe Dashboard entry for creating a restricted API key. */
@@ -98,6 +108,7 @@ export const DEEP_SCOPE_PARAMS = {
   meters: 'Billing Meters',
   event_destinations: 'Webhook Endpoints',
   coupons: 'Coupons',
+  events: 'Events',
 } as const
 
 /** A deep `RuleScope` id that maps to a dashboard permission name. */
@@ -113,6 +124,8 @@ export function buildDeepRestrictedKeyLink(): RestrictedKeyLink {
   return {
     url: DASHBOARD_APIKEYS_URL,
     // Set: a deep region can share a base permission (event destinations do).
-    scopes: [...new Set<string>([...RESTRICTED_KEY_READ_SCOPES, ...Object.values(DEEP_SCOPE_PARAMS)])],
+    scopes: [
+      ...new Set<string>([...RESTRICTED_KEY_READ_SCOPES, ...Object.values(DEEP_SCOPE_PARAMS)]),
+    ],
   }
 }

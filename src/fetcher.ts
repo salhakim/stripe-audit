@@ -30,6 +30,7 @@ import type {
   SubscriptionSummary,
   SnapshotMeter,
   ThinEventDestination,
+  UndeliveredEventSummary,
   SnapshotCoupon,
   ScopeGrant,
   RuleScope,
@@ -220,7 +221,9 @@ function mapWebhook(endpoint: Stripe.WebhookEndpoint): SnapshotWebhookEndpoint {
 }
 
 /** Normalize a `product.default_price` reference (id string, expanded Price, or null) to its id. */
-function defaultPriceId(defaultPrice: string | Stripe.Price | Stripe.DeletedPrice | null | undefined): string | null {
+function defaultPriceId(
+  defaultPrice: string | Stripe.Price | Stripe.DeletedPrice | null | undefined,
+): string | null {
   if (defaultPrice == null) return null
   return typeof defaultPrice === 'string' ? defaultPrice : defaultPrice.id
 }
@@ -466,6 +469,34 @@ function mapCoupon(coupon: Stripe.Coupon): SnapshotCoupon {
   }
 }
 
+const DAY_SECONDS = 24 * 60 * 60
+/** Live-mode retries stop after 3 days, so an older undelivered event was given up on. */
+const RETRIES_END_DAYS = 3
+/** Start of the window. Recent enough to be a current problem (Stripe keeps 30 days). */
+const UNDELIVERED_SINCE_DAYS = 10
+
+/**
+ * Count, by type, the events Stripe gave up delivering between 10 and 3 days ago.
+ *
+ * One page (100, the API maximum) on purpose, not autopaging: each event carries a
+ * full copy of the object it is about, and the rule needs to know that deliveries
+ * fail and which types, not an exact total. Only `type` is read from each event.
+ */
+async function readUndeliveredEvents(stripe: Stripe): Promise<UndeliveredEventSummary> {
+  const now = Math.floor(Date.now() / 1000)
+  const page = await stripe.events.list({
+    delivery_success: false,
+    created: {
+      gte: now - UNDELIVERED_SINCE_DAYS * DAY_SECONDS,
+      lt: now - RETRIES_END_DAYS * DAY_SECONDS,
+    },
+    limit: 100,
+  })
+  const byType: Record<string, number> = {}
+  for (const event of page.data) byType[event.type] = (byType[event.type] ?? 0) + 1
+  return { byType, capped: page.has_more }
+}
+
 /**
  * Fetch a read-only snapshot of the account. Base reads run concurrently; each is
  * scope-probed so a permission-denied region degrades to empty rather than
@@ -589,6 +620,7 @@ export async function fetchAccountSnapshot(
   let deepSubs: Stripe.Subscription[] = []
   let deepMeters: Stripe.Billing.Meter[] = []
   let deepCoupons: Stripe.Coupon[] = []
+  let undeliveredEvents: UndeliveredEventSummary | null = null
   if (options?.deep) {
     const deepSettled = await Promise.allSettled([
       probeListRegion<Stripe.Subscription>(
@@ -619,14 +651,21 @@ export async function fetchAccountSnapshot(
         truncated,
         cap,
       ),
+      probeRegion<UndeliveredEventSummary | null>(
+        'events',
+        () => readUndeliveredEvents(stripe),
+        null,
+        scopeProbe,
+      ),
     ])
     for (const region of deepSettled) {
       if (region.status === 'rejected') throw region.reason
     }
-    const [subsR, metersR, couponsR] = deepSettled
+    const [subsR, metersR, couponsR, eventsR] = deepSettled
     deepSubs = subsR.status === 'fulfilled' ? subsR.value : []
     deepMeters = metersR.status === 'fulfilled' ? metersR.value : []
     deepCoupons = couponsR.status === 'fulfilled' ? couponsR.value : []
+    undeliveredEvents = eventsR.status === 'fulfilled' ? eventsR.value : null
   }
 
   // Denied deep regions stay null (probeListRegion's [] fallback is ambiguous with
@@ -652,7 +691,7 @@ export async function fetchAccountSnapshot(
     deepSubs[0]?.livemode ??
     deepMeters[0]?.livemode ??
     deepCoupons[0]?.livemode
-  const livemode = observedLivemode ?? (accountMode === 'live')
+  const livemode = observedLivemode ?? accountMode === 'live'
 
   const snapshot: StripeAccountSnapshot = {
     auditScope,
@@ -673,6 +712,7 @@ export async function fetchAccountSnapshot(
     // Never fetched — RADAR verify-gate DROPPED (see the fan-out comment above).
     radarSettings: null,
     coupons: options?.deep && grantedScope('coupons') ? deepCoupons.map(mapCoupon) : null,
+    undeliveredEvents,
     scopeProbe,
     truncated,
   }

@@ -85,23 +85,35 @@ describe('built CLI vs a recorded 401 — the real fetch/translate/exit-3 seam',
     expect(status).toBe(3)
   })
 
-  it('stderr is plain language: names the auth failure, offers the restricted-key fix', { timeout: 25_000 }, async () => {
-    const { stderr } = await runCliAgainstFixture()
-    expect(stderr).toMatch(/authentication failed|invalid, expired, or revoked/i)
-    expect(stderr).toMatch(/restricted key|read-only/i)
-  })
+  it(
+    'stderr is plain language: names the auth failure, offers the restricted-key fix',
+    { timeout: 25_000 },
+    async () => {
+      const { stderr } = await runCliAgainstFixture()
+      expect(stderr).toMatch(/authentication failed|invalid, expired, or revoked/i)
+      expect(stderr).toMatch(/restricted key|read-only/i)
+    },
+  )
 
-  it('stderr is redacted (never the key) and carries no stack trace', { timeout: 25_000 }, async () => {
-    const { stderr } = await runCliAgainstFixture()
-    expect(stderr).not.toContain(FAKE_KEY)
-    expect(stderr).not.toMatch(/^\s+at /m)
-    expect(stderr).not.toMatch(/StripeAuthenticationError/)
-  })
+  it(
+    'stderr is redacted (never the key) and carries no stack trace',
+    { timeout: 25_000 },
+    async () => {
+      const { stderr } = await runCliAgainstFixture()
+      expect(stderr).not.toContain(FAKE_KEY)
+      expect(stderr).not.toMatch(/^\s+at /m)
+      expect(stderr).not.toMatch(/StripeAuthenticationError/)
+    },
+  )
 
-  it('stdout stays clean — no partial report on the failure path', { timeout: 25_000 }, async () => {
-    const { stdout } = await runCliAgainstFixture()
-    expect(stdout).toBe('')
-  })
+  it(
+    'stdout stays clean — no partial report on the failure path',
+    { timeout: 25_000 },
+    async () => {
+      const { stdout } = await runCliAgainstFixture()
+      expect(stdout).toBe('')
+    },
+  )
 })
 
 describe('STRIPE_AUDIT_TEST_BASE_URL is a loopback-only seam', () => {

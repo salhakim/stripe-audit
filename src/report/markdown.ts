@@ -108,7 +108,8 @@ function renderCoverage(result: AuditResult): string[] {
     lines.push(`> ⚠️ **Coverage: PARTIAL** — ${describeDenied(result, (r) => `\`${r}\``)}`, '')
   }
   if (result.truncated.length === 0) {
-    if (!result.filter && !result.denied) lines.push('_Full audit — every region scanned within limits._', '')
+    if (!result.filter && !result.denied)
+      lines.push('_Full audit — every region scanned within limits._', '')
     return lines
   }
   const regions = result.truncated.map((r) => `\`${r}\``).join(', ')
@@ -151,9 +152,7 @@ function renderFindings(result: AuditResult): string[] {
       lines.push('', `**Fix:** ${escapeMd(group.remediation)}`)
       // Scheme-guard the docs link: a non-http(s) docsUrl renders as inert text.
       const docs = mdUrl(group.docsUrl)
-      const docsPart = docs
-        ? `[Stripe docs](${docs})`
-        : `Stripe docs: ${escapeMd(group.docsUrl)}`
+      const docsPart = docs ? `[Stripe docs](${docs})` : `Stripe docs: ${escapeMd(group.docsUrl)}`
       lines.push('', `${docsPart} · rule \`${escapeMd(group.ruleId)}\``)
       lines.push('')
     }
@@ -165,7 +164,10 @@ function renderFindings(result: AuditResult): string[] {
 function renderSkipped(result: AuditResult): string[] {
   const lines: string[] = ['## Skipped rules', '']
   if (result.skipped.length === 0) {
-    lines.push('_None — every applicable rule ran. (A skipped rule is never counted as passed.)_', '')
+    lines.push(
+      '_None — every applicable rule ran. (A skipped rule is never counted as passed.)_',
+      '',
+    )
     return lines
   }
   for (const entry of result.skipped) {

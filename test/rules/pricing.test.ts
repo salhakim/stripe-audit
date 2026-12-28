@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { isDeepRule } from '../../src/engine'
-import type { RuleScope, SnapshotPrice, SnapshotProduct, StripeAccountSnapshot } from '../../src/types'
+import type {
+  RuleScope,
+  SnapshotPrice,
+  SnapshotProduct,
+  StripeAccountSnapshot,
+} from '../../src/types'
 import {
   pricingRules,
   PRICE_NO_LOOKUP_KEY,
@@ -50,16 +55,31 @@ function makeSnapshot(prices: SnapshotPrice[]): StripeAccountSnapshot {
     auditScope: 'base',
     accountMode: 'test',
     livemode: false,
-    account: { id: 'acct_1', defaultAccountTaxIds: [], statementDescriptor: null, branding: { icon: null, logo: null }, defaultAccountTaxIdsSet: false, chargesEnabled: true, requirements: null },
+    account: {
+      id: 'acct_1',
+      defaultAccountTaxIds: [],
+      statementDescriptor: null,
+      branding: { icon: null, logo: null },
+      defaultAccountTaxIdsSet: false,
+      chargesEnabled: true,
+      requirements: null,
+    },
     webhookEndpoints: [],
     prices,
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: null,
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
   }
@@ -101,7 +121,10 @@ describe('ALL_PRICES_INACTIVE', () => {
     expect(findings[0].description).toContain('price_data')
   })
   it('returns [] when the product has at least one active price', () => {
-    const snap = makeSnapshot([price({ id: 'p_old', active: false }), price({ id: 'p_new', active: true })])
+    const snap = makeSnapshot([
+      price({ id: 'p_old', active: false }),
+      price({ id: 'p_new', active: true }),
+    ])
     expect(ALL_PRICES_INACTIVE.check(snap)).toEqual([])
   })
   it('returns [] for an inactive product (only active products are flagged)', () => {
@@ -122,7 +145,9 @@ describe('PRICE_ZERO_AMOUNT', () => {
 describe('DEFAULT_PRICE_MISSING_OR_INACTIVE', () => {
   it('returns [] when the product has no default price (normal for API-created products)', () => {
     expect(
-      DEFAULT_PRICE_MISSING_OR_INACTIVE.check(makeSnapshot([price({ product: prod({ defaultPrice: null }) })])),
+      DEFAULT_PRICE_MISSING_OR_INACTIVE.check(
+        makeSnapshot([price({ product: prod({ defaultPrice: null }) })]),
+      ),
     ).toEqual([])
   })
   it('is low severity', () => {
@@ -137,7 +162,9 @@ describe('DEFAULT_PRICE_MISSING_OR_INACTIVE', () => {
   })
   it('returns [] when default price points at an active price', () => {
     expect(
-      DEFAULT_PRICE_MISSING_OR_INACTIVE.check(makeSnapshot([price({ id: 'price_1', product: prod({ defaultPrice: 'price_1' }) })])),
+      DEFAULT_PRICE_MISSING_OR_INACTIVE.check(
+        makeSnapshot([price({ id: 'price_1', product: prod({ defaultPrice: 'price_1' }) })]),
+      ),
     ).toEqual([])
   })
 })
@@ -193,44 +220,71 @@ describe('MULTIPLE_ACTIVE_PRICES_PER_PRODUCT', () => {
 
 describe('PRICE_TAX_BEHAVIOR_UNSPECIFIED', () => {
   it('fires when tax behavior is null or unspecified', () => {
-    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: null })]))).toHaveLength(1)
-    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'unspecified' })]))).toHaveLength(1)
+    expect(
+      PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: null })])),
+    ).toHaveLength(1)
+    expect(
+      PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'unspecified' })])),
+    ).toHaveLength(1)
   })
   it('returns [] when the account default covers the price', () => {
     // Stripe applies the default to every price whose own behavior is unspecified.
     for (const defaultTaxBehavior of ['inclusive', 'exclusive', 'inferred_by_currency']) {
       const snap = {
         ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
-        taxSettings: { status: 'active' as const, defaultTaxBehavior, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+        taxSettings: {
+          status: 'active' as const,
+          defaultTaxBehavior,
+          provider: 'stripe',
+          headOffice: null,
+          hasActiveRegistration: true,
+        },
       }
       expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)).toEqual([])
     }
   })
   it('returns [] when tax behavior is exclusive/inclusive', () => {
-    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'exclusive' })]))).toEqual([])
+    expect(
+      PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(makeSnapshot([price({ taxBehavior: 'exclusive' })])),
+    ).toEqual([])
   })
   it('returns [] when tax is not calculated (Stripe Tax pending, no third-party provider)', () => {
     const snap = {
       ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
-      taxSettings: { status: 'pending' as const, defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+      taxSettings: {
+        status: 'pending' as const,
+        defaultTaxBehavior: null,
+        provider: 'stripe',
+        headOffice: null,
+        hasActiveRegistration: true,
+      },
     }
     expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)).toEqual([])
   })
   it('fires for a third-party tax provider even while Stripe Tax status is pending', () => {
     const snap = {
       ...makeSnapshot([price({ taxBehavior: 'unspecified' })]),
-      taxSettings: { status: 'pending' as const, defaultTaxBehavior: null, provider: 'avalara', headOffice: null, hasActiveRegistration: true },
+      taxSettings: {
+        status: 'pending' as const,
+        defaultTaxBehavior: null,
+        provider: 'avalara',
+        headOffice: null,
+        hasActiveRegistration: true,
+      },
     }
     const findings = PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap)
     expect(findings).toHaveLength(1)
     expect(findings[0].description).toContain('avalara')
   })
-  it('emits one finding per price (grouping is the engine\'s job)', () => {
+  it("emits one finding per price (grouping is the engine's job)", () => {
     const snap = makeSnapshot([
       price({ id: 'p1', taxBehavior: null }),
       price({ id: 'p2', taxBehavior: 'unspecified' }),
     ])
-    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap).map((f) => f.affectedResourceId)).toEqual(['p1', 'p2'])
+    expect(PRICE_TAX_BEHAVIOR_UNSPECIFIED.check(snap).map((f) => f.affectedResourceId)).toEqual([
+      'p1',
+      'p2',
+    ])
   })
 })
 
@@ -241,9 +295,13 @@ describe('CUSTOM_UNIT_AMOUNT_NO_MINIMUM', () => {
   })
   it('returns [] when a minimum is set, or when there is no custom unit amount', () => {
     expect(
-      CUSTOM_UNIT_AMOUNT_NO_MINIMUM.check(makeSnapshot([price({ unitAmount: null, customUnitAmount: { minimum: 500 } })])),
+      CUSTOM_UNIT_AMOUNT_NO_MINIMUM.check(
+        makeSnapshot([price({ unitAmount: null, customUnitAmount: { minimum: 500 } })]),
+      ),
     ).toEqual([])
-    expect(CUSTOM_UNIT_AMOUNT_NO_MINIMUM.check(makeSnapshot([price({ customUnitAmount: null })]))).toEqual([])
+    expect(
+      CUSTOM_UNIT_AMOUNT_NO_MINIMUM.check(makeSnapshot([price({ customUnitAmount: null })])),
+    ).toEqual([])
   })
 })
 
@@ -265,7 +323,9 @@ describe('CROSS_CURRENCY_PRICES', () => {
     expect(CROSS_CURRENCY_PRICES.check(snap)).toEqual([])
   })
   it('returns [] for a single base currency (currency_options alone is fine)', () => {
-    const snap = makeSnapshot([price({ id: 'p_usd', currency: 'usd', currencyOptions: ['eur', 'gbp'] })])
+    const snap = makeSnapshot([
+      price({ id: 'p_usd', currency: 'usd', currencyOptions: ['eur', 'gbp'] }),
+    ])
     expect(CROSS_CURRENCY_PRICES.check(snap)).toEqual([])
   })
 })
@@ -275,8 +335,20 @@ describe('pricing findings — schema completeness', () => {
     const findings = pricingRules.flatMap((r) =>
       r.check(
         makeSnapshot([
-          price({ id: 'p1', active: true, lookupKey: null, taxBehavior: null, unitAmount: 0, product: prod({ defaultPrice: null }) }),
-          price({ id: 'p2', active: true, taxBehavior: null, product: prod({ defaultPrice: null }) }),
+          price({
+            id: 'p1',
+            active: true,
+            lookupKey: null,
+            taxBehavior: null,
+            unitAmount: 0,
+            product: prod({ defaultPrice: null }),
+          }),
+          price({
+            id: 'p2',
+            active: true,
+            taxBehavior: null,
+            product: prod({ defaultPrice: null }),
+          }),
         ]),
       ),
     )

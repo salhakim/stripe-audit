@@ -33,12 +33,19 @@ function makeSnapshot(
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: 'exclusive', provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: 'exclusive',
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
     ...over,
@@ -57,19 +64,27 @@ describe('securityRules — requires contract', () => {
 
 describe('TEST_KEY_DETECTED_LIVE / LIVE_KEY_DETECTED_TEST (prefix vs livemode)', () => {
   it('TEST_KEY_DETECTED_LIVE fires on a test prefix + livemode true', () => {
-    const findings = TEST_KEY_DETECTED_LIVE.check(makeSnapshot({ accountMode: 'test', livemode: true }))
+    const findings = TEST_KEY_DETECTED_LIVE.check(
+      makeSnapshot({ accountMode: 'test', livemode: true }),
+    )
     expect(findings).toHaveLength(1)
     // high, not critical: Stripe's key model should make this state impossible.
     expect(findings[0].severity).toBe('high')
   })
   it('LIVE_KEY_DETECTED_TEST fires on a live prefix + livemode false', () => {
-    const findings = LIVE_KEY_DETECTED_TEST.check(makeSnapshot({ accountMode: 'live', livemode: false }))
+    const findings = LIVE_KEY_DETECTED_TEST.check(
+      makeSnapshot({ accountMode: 'live', livemode: false }),
+    )
     expect(findings).toHaveLength(1)
     expect(findings[0].severity).toBe('high')
   })
   it('neither fires when prefix and livemode agree', () => {
-    expect(TEST_KEY_DETECTED_LIVE.check(makeSnapshot({ accountMode: 'test', livemode: false }))).toEqual([])
-    expect(LIVE_KEY_DETECTED_TEST.check(makeSnapshot({ accountMode: 'live', livemode: true }))).toEqual([])
+    expect(
+      TEST_KEY_DETECTED_LIVE.check(makeSnapshot({ accountMode: 'test', livemode: false })),
+    ).toEqual([])
+    expect(
+      LIVE_KEY_DETECTED_TEST.check(makeSnapshot({ accountMode: 'live', livemode: true })),
+    ).toEqual([])
   })
 })
 
@@ -93,7 +108,9 @@ describe('RESTRICTED_KEY_PERMISSION_PROBE', () => {
     ]
     const [finding] = RESTRICTED_KEY_PERMISSION_PROBE.check(makeSnapshot({ scopeProbe }))
     expect(finding.title).toBe('Some regions could not be read')
-    expect(finding.description).toContain('did not serve the endpoint for: event_destinations (HTTP 404)')
+    expect(finding.description).toContain(
+      'did not serve the endpoint for: event_destinations (HTTP 404)',
+    )
     expect(finding.description).not.toContain('could not read: event_destinations')
     expect(finding.remediation).toMatch(/^Nothing to grant/)
   })
@@ -109,7 +126,9 @@ describe('RESTRICTED_KEY_PERMISSION_PROBE', () => {
   })
   it('returns [] when all scopes are granted, or when scopeProbe is empty', () => {
     expect(
-      RESTRICTED_KEY_PERMISSION_PROBE.check(makeSnapshot({ scopeProbe: [{ scope: 'account', granted: true }] })),
+      RESTRICTED_KEY_PERMISSION_PROBE.check(
+        makeSnapshot({ scopeProbe: [{ scope: 'account', granted: true }] }),
+      ),
     ).toEqual([])
     expect(RESTRICTED_KEY_PERMISSION_PROBE.check(makeSnapshot({ scopeProbe: [] }))).toEqual([])
   })
@@ -129,17 +148,25 @@ describe('ACCOUNT_CHARGES_DISABLED', () => {
 
 describe('ACCOUNT_REQUIREMENTS_DUE', () => {
   it('fires when currentlyDue is non-empty', () => {
-    const snap = makeSnapshot({}, { requirements: { currentlyDue: ['business_profile.url'], disabledReason: null } })
+    const snap = makeSnapshot(
+      {},
+      { requirements: { currentlyDue: ['business_profile.url'], disabledReason: null } },
+    )
     expect(ACCOUNT_REQUIREMENTS_DUE.check(snap)).toHaveLength(1)
   })
   it('fires when a disabled reason is set', () => {
-    const snap = makeSnapshot({}, { requirements: { currentlyDue: [], disabledReason: 'requirements.past_due' } })
+    const snap = makeSnapshot(
+      {},
+      { requirements: { currentlyDue: [], disabledReason: 'requirements.past_due' } },
+    )
     expect(ACCOUNT_REQUIREMENTS_DUE.check(snap)).toHaveLength(1)
   })
   it('returns [] when requirements is null or empty', () => {
     expect(ACCOUNT_REQUIREMENTS_DUE.check(makeSnapshot({}, { requirements: null }))).toEqual([])
     expect(
-      ACCOUNT_REQUIREMENTS_DUE.check(makeSnapshot({}, { requirements: { currentlyDue: [], disabledReason: null } })),
+      ACCOUNT_REQUIREMENTS_DUE.check(
+        makeSnapshot({}, { requirements: { currentlyDue: [], disabledReason: null } }),
+      ),
     ).toEqual([])
   })
 })

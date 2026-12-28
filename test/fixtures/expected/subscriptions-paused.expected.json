@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "SUBSCRIPTIONS_PAUSED"
-  ]
+  "expectedRuleIds": ["SUBSCRIPTIONS_PAUSED"]
 }

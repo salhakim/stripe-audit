@@ -18,6 +18,8 @@ export const DOCS = {
   webhookEndpoints: 'https://docs.stripe.com/api/webhook_endpoints',
   webhookVersioning: 'https://docs.stripe.com/webhooks/versioning',
   manageWebhooks: 'https://docs.stripe.com/events/manage-webhook-endpoints',
+  undeliveredEvents:
+    'https://docs.stripe.com/events/manage-webhook-endpoints#process-undelivered-events',
   // api version
   apiVersions: 'https://docs.stripe.com/upgrades',
   // customer portal

@@ -24,7 +24,10 @@ function cappedResult() {
   const snap = loadSnap()
   snap.truncated = ['prices', 'webhook_endpoints']
   const run = runRules(snap, ALL_RULES)
-  return buildAuditResult(snap, run, { rulesTotal: ALL_RULES.length, auditDate: '2026-06-24T00:00:00.000Z' })
+  return buildAuditResult(snap, run, {
+    rulesTotal: ALL_RULES.length,
+    auditDate: '2026-06-24T00:00:00.000Z',
+  })
 }
 
 describe('renderMarkdown — GitHub-flavored report', () => {

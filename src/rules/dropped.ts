@@ -75,15 +75,6 @@ export const DROPPED_RULES: DroppedRule[] = [
     revisitCondition: 'Stripe adds a has_secret / secret_set style presence flag',
   },
   {
-    id: 'WEBHOOK_HIGH_FAILURE_RATE',
-    category: 'api-gap',
-    reason:
-      'No delivery metrics exist on any readable object; the v2 destination reports only status_details.disabled.reason, whose enum has no delivery-failure value',
-    decidedIn: 'v0.3 re-grounding',
-    evidence: 'https://docs.stripe.com/api/v2/core/event_destinations/object',
-    revisitCondition: 'a delivery-attempt or failure-rate field appears on the destination object',
-  },
-  {
     id: 'WEBHOOK_NO_RETRY_EVIDENCE',
     category: 'api-gap',
     reason:

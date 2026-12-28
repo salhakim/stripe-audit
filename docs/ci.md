@@ -41,7 +41,7 @@ A commented copy is in [`examples/github-action.yml`](../examples/github-action.
 | `api-key` | *(required)* | The restricted, read-only key. Passed to the CLI in the `STRIPE_SECRET_KEY` environment variable, never on the command line. |
 | `fail-on` | `high` | Fail when a finding is at or above this severity: `critical`, `high`, `medium`, `low`, or `none` to never fail. |
 | `baseline` | *(none)* | A committed baseline file. When set, it replaces the `fail-on` gate: the job fails only on findings that are new against the baseline. |
-| `deep` | `false` | Also audit subscriptions, meters and coupons. The key needs the extra permissions. |
+| `deep` | `false` | Also audit subscriptions, meters, coupons and undelivered webhook events. The key needs the extra permissions. |
 | `working-directory` | `.` | Where to run, so a config file and `.stripeauditignore` there are picked up. |
 | `version` | `latest` | The stripe-audit version to run. Pin it for reproducible builds. |
 
@@ -59,8 +59,8 @@ STRIPE_SECRET_KEY="$STRIPE_AUDIT_KEY" npx stripe-audit --fail-on high
 STRIPE_SECRET_KEY="$STRIPE_AUDIT_KEY" npx stripe-audit --baseline .stripe-audit-baseline.json
 ```
 
-Add `--output markdown` to render a summary (on GitHub, append it to
-`$GITHUB_STEP_SUMMARY`), or `--output json` to process the report.
+Add `--markdown-file report.md` to get the report as Markdown from the same audit (on
+GitHub, append that file to `$GITHUB_STEP_SUMMARY`), or `--output json` to process it.
 [`examples/ci-recipe.yml`](../examples/ci-recipe.yml) is a complete GitHub
 workflow without the Action. Exit codes are in [output.md](output.md#exit-codes).
 

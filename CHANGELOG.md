@@ -7,6 +7,42 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-28
+
+Catches webhook events that never arrive, and runs the GitHub Action on one audit
+instead of two. **49 rules** (36 `base` + 13 `deep`). Still read-only — it **never
+writes to Stripe** — and no permission becomes required.
+
+**Upgrading:** nothing to change. To use the new `--deep` rule, add the optional
+**Events** read permission to your key; without it the rule is skipped.
+
+### Added
+
+- **`WEBHOOK_DELIVERIES_FAILING`** (`--deep`, medium): events Stripe retried and then
+  gave up delivering to your endpoints. It fires before Stripe disables a failing
+  endpoint. It needs the **Events** read permission (`event_read`), which is
+  optional: without it the rule is skipped and the rest of the audit is unchanged.
+  Events contain copies of customer data, so read the note in
+  `docs/scopes-reference.md` before granting it. The audit keeps only a count per
+  event type.
+- The snapshot has a new `undeliveredEvents` field and rules can require a new
+  `events` region. A TypeScript plugin that builds its own test snapshot needs
+  `undeliveredEvents: null`.
+- **`--markdown-file <path>`** also writes the report as Markdown, from the same
+  audit that prints JSON (or any other format).
+
+### Changed
+
+- **The GitHub Action audits once instead of twice.** The gate and the Markdown
+  report now come from one audit, so they can't disagree, and Stripe gets half the
+  requests. If `version` pins 0.4.0 or older, the Action still audits twice.
+  When an audit doesn't complete, the summary and PR comment say so instead of
+  being empty.
+- `WEBHOOK_ENDPOINT_DISABLED` says that Stripe itself disables an endpoint whose
+  deliveries keep failing.
+- `WEBHOOK_HIGH_FAILURE_RATE` is no longer listed as impossible to build: the Events
+  API does report undelivered events, and the new rule uses it.
+
 ### Security
 
 - **Releases publish through npm trusted publishing.** `release.yml` no longer
@@ -451,6 +487,8 @@ Think "eslint for your Stripe billing config." It **never writes to Stripe**.
 | stripe-audit | Stripe API version | stripe SDK |
 |---|---|---|
 | Unreleased | `2026-12-16.endive` | `stripe@^23.4` |
+| 0.5.0 | `2026-12-16.endive` | `stripe@^23.4` |
+| 0.4.0 | `2026-12-16.endive` | `stripe@^23.4` |
 | 0.3.0 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.2.3 | `2026-06-24.dahlia` | `stripe@^22` |
 | 0.2.2 | `2026-06-24.dahlia` | `stripe@^22` |
@@ -464,6 +502,11 @@ from the package as `STRIPE_API_VERSION` and pinned on the Stripe client. When t
 audit logic is validated against a newer Stripe API version, that change is
 recorded here alongside the release that ships it.
 
+[Unreleased]: https://github.com/salhakim/stripe-audit/compare/v0.5.0...main
+[0.5.0]: https://github.com/salhakim/stripe-audit/releases/tag/v0.5.0
+[0.4.0]: https://github.com/salhakim/stripe-audit/releases/tag/v0.4.0
+[0.3.0]: https://github.com/salhakim/stripe-audit/releases/tag/v0.3.0
+[0.2.3]: https://github.com/salhakim/stripe-audit/releases/tag/v0.2.3
 [0.2.2]: https://github.com/salhakim/stripe-audit/releases/tag/v0.2.2
 [0.2.1]: https://github.com/salhakim/stripe-audit/releases/tag/v0.2.1
 [0.2.0]: https://github.com/salhakim/stripe-audit/releases/tag/v0.2.0

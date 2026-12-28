@@ -1,6 +1,6 @@
 {
   "name": "stripe-audit",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A read-only Stripe billing audit & lint CLI — scans a Stripe account and reports revenue-losing misconfigurations as severity-ranked findings.",
   "keywords": [
     "stripe",
@@ -83,8 +83,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write src test scripts",
+    "format:check": "prettier --check src test scripts",
     "export:public": "bash scripts/export-public.sh",
     "prepublishOnly": "npm run build && npm run typecheck && npm test",
     "verify:export": "bash scripts/verify-export-clean.sh",
@@ -100,14 +100,14 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.2",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.13.0",
     "husky": "^9.1.7",
-    "prettier": "^3.9.10",
-    "tsup": "^8.5.1",
+    "prettier": "^3.10.3",
+    "tsup": "^9.0.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.71.2",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "esbuild": "^0.28.1"

@@ -15,7 +15,13 @@ const ENDIVE = '2026-12-16.endive'
 
 describe('MAJOR_RELEASES', () => {
   it('is ordered oldest → newest with the pinned ceiling last', () => {
-    expect(MAJOR_RELEASES.map((r) => r.codename)).toEqual(['acacia', 'basil', 'clover', 'dahlia', 'endive'])
+    expect(MAJOR_RELEASES.map((r) => r.codename)).toEqual([
+      'acacia',
+      'basil',
+      'clover',
+      'dahlia',
+      'endive',
+    ])
     expect(CEILING_CODENAME).toBe('endive')
   })
 })

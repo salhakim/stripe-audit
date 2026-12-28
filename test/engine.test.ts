@@ -26,12 +26,19 @@ function makeSnapshot(overrides: Partial<StripeAccountSnapshot> = {}): StripeAcc
     webhookEndpoints: [],
     prices: [],
     portalConfigurations: [],
-    taxSettings: { status: 'active', defaultTaxBehavior: null, provider: 'stripe', headOffice: null, hasActiveRegistration: true },
+    taxSettings: {
+      status: 'active',
+      defaultTaxBehavior: null,
+      provider: 'stripe',
+      headOffice: null,
+      hasActiveRegistration: true,
+    },
     subscriptionSummary: null,
     meters: null,
     thinEventDestinations: null,
     radarSettings: null,
     coupons: null,
+    undeliveredEvents: null,
     scopeProbe: [],
     truncated: [],
     ...overrides,
@@ -82,7 +89,13 @@ describe('runRules', () => {
   })
 
   it('contains a thrown rule as an info finding and keeps running', () => {
-    const boom = makeRule({ id: 'BOOM', name: 'Exploding rule', check: () => { throw new Error('kaboom') } })
+    const boom = makeRule({
+      id: 'BOOM',
+      name: 'Exploding rule',
+      check: () => {
+        throw new Error('kaboom')
+      },
+    })
     const ok = makeRule({ id: 'OK', check: () => [makeFinding({ ruleId: 'OK' })] })
     const { findings, skipped } = runRules(makeSnapshot(), [boom, ok])
 
@@ -150,7 +163,11 @@ describe('runRules', () => {
   })
 
   it('skips a deep rule when its scope was not granted (deep-scope-not-granted)', () => {
-    const deep = makeRule({ id: 'DEEP', requires: ['radar'] as RuleScope[], check: () => [makeFinding()] })
+    const deep = makeRule({
+      id: 'DEEP',
+      requires: ['radar'] as RuleScope[],
+      check: () => [makeFinding()],
+    })
     const snapshot = makeSnapshot({
       auditScope: 'deep',
       scopeProbe: [{ scope: 'radar', granted: false }],
@@ -173,8 +190,18 @@ describe('runRules', () => {
   })
 
   it('applies severity and category include-filters', () => {
-    const high = makeRule({ id: 'HIGH', severity: 'high', category: 'billing', check: () => [makeFinding({ ruleId: 'HIGH' })] })
-    const low = makeRule({ id: 'LOW', severity: 'low', category: 'pricing', check: () => [makeFinding({ ruleId: 'LOW' })] })
+    const high = makeRule({
+      id: 'HIGH',
+      severity: 'high',
+      category: 'billing',
+      check: () => [makeFinding({ ruleId: 'HIGH' })],
+    })
+    const low = makeRule({
+      id: 'LOW',
+      severity: 'low',
+      category: 'pricing',
+      check: () => [makeFinding({ ruleId: 'LOW' })],
+    })
 
     const bySeverity = runRules(makeSnapshot(), [high, low], { severity: ['high'] })
     expect(bySeverity.findings.map((x) => x.ruleId)).toEqual(['HIGH'])
@@ -225,16 +252,19 @@ describe('engine over the all-issues + edge golden fixtures — all severity ban
 describe('runRules — a refused base region is skipped, never judged', () => {
   // The fetcher fills a refused region with an empty fallback. Before v0.4, rules read
   // that fallback and reported high findings about data the key could not see.
-  const refused = (['account', 'webhook_endpoints', 'prices', 'billing_portal', 'tax'] as const).map(
-    (scope) => ({ scope, granted: false }),
-  )
+  const refused = (
+    ['account', 'webhook_endpoints', 'prices', 'billing_portal', 'tax'] as const
+  ).map((scope) => ({ scope, granted: false }))
 
   it('a key that can read nothing yields only the coverage note, on empty fallbacks', () => {
     const base = makeSnapshot({ taxSettings: null, scopeProbe: refused })
     const snapshot = { ...base, account: { ...base.account, chargesEnabled: false } }
     const { findings, skipped } = runRules(snapshot, ALL_RULES)
     expect(findings.map((f) => f.ruleId)).toEqual(['RESTRICTED_KEY_PERMISSION_PROBE'])
-    expect(skipped).toContainEqual({ ruleId: 'ACCOUNT_CHARGES_DISABLED', reason: 'scope-not-granted' })
+    expect(skipped).toContainEqual({
+      ruleId: 'ACCOUNT_CHARGES_DISABLED',
+      reason: 'scope-not-granted',
+    })
     expect(skipped).toContainEqual({ ruleId: 'NO_CUSTOMER_PORTAL', reason: 'scope-not-granted' })
   })
 
@@ -265,7 +295,9 @@ describe('runRules — a refused base region is skipped, never judged', () => {
         { scope: 'prices', granted: false },
       ],
     })
-    expect(runRules(snapshot, [rule]).skipped).toEqual([{ ruleId: 'TEST_RULE', reason: 'scope-not-granted' }])
+    expect(runRules(snapshot, [rule]).skipped).toEqual([
+      { ruleId: 'TEST_RULE', reason: 'scope-not-granted' },
+    ])
   })
 })
 
@@ -278,7 +310,10 @@ describe('runRules — ruleOptions', () => {
         return []
       },
     })
-    runRules(makeSnapshot(), [rule], undefined, { TEST_RULE: { threshold: 3 }, OTHER: { threshold: 9 } })
+    runRules(makeSnapshot(), [rule], undefined, {
+      TEST_RULE: { threshold: 3 },
+      OTHER: { threshold: 9 },
+    })
     runRules(makeSnapshot(), [rule])
     expect(seen).toEqual([{ threshold: 3 }, undefined])
   })

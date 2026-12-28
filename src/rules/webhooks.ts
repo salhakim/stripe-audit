@@ -1,16 +1,16 @@
 /**
  * stripe-audit — webhook rule cluster.
  *
- * Eight pure `(snapshot) => Finding[]` rules over the `webhook_endpoints` (+ `account`)
- * base regions. Re-grounded against
+ * Nine pure `(snapshot) => Finding[]` rules over the `webhook_endpoints` (+ `account`)
+ * base regions, plus the deep `events` region. Re-grounded against
  * the v1 rule-readability audit (which supersedes the original spec's
  * rule table) and the Stripe API reference:
  *   - `api/webhook_endpoint_object.md` — `enabled_events`, `status`, `url`, `api_version`
  *   - `webhook_endpoints.md` — classic `/v1/webhook_endpoints` (no numeric cap)
  *   - `accounts_object.md` / `api-keys.md` — accountMode (key prefix), account default version
  *
- * Every rule declares `requires` over BASE regions only, so the whole cluster
- * derives to base tier. Findings are built via {@link buildFinding} (schema-complete
+ * Every rule but WEBHOOK_DELIVERIES_FAILING declares `requires` over BASE regions
+ * only, so the rest of the cluster derives to base tier. Findings are built via {@link buildFinding} (schema-complete
  * by construction) and cite {@link DOCS}.
  */
 import { defineRule } from '../define-rule'
@@ -42,6 +42,13 @@ export const DEFAULT_WEBHOOK_ENDPOINT_THRESHOLD = 10
  * Stripe ships a major about twice a year, so one behind is a normal upgrade cycle.
  */
 export const DEFAULT_WEBHOOK_MAJORS_BEHIND = 1
+
+/**
+ * How many undelivered events are tolerated before {@link WEBHOOK_DELIVERIES_FAILING}
+ * fires, when no `options.threshold` is set. Zero: each one is an event Stripe
+ * retried for days and then dropped.
+ */
+export const DEFAULT_UNDELIVERED_EVENTS = 0
 
 /** Billing-critical events that at least one enabled endpoint should subscribe to. */
 export const BILLING_CRITICAL_EVENTS: readonly string[] = [
@@ -150,9 +157,9 @@ export const WEBHOOK_ENDPOINT_DISABLED: Rule = defineRule({
       .map((ep) =>
         buildFinding(WEBHOOK_ENDPOINT_DISABLED, {
           title: `Webhook endpoint is disabled`,
-          description: `Endpoint ${ep.url} is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing.`,
+          description: `Endpoint ${ep.url} is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing. Someone may have disabled it, or Stripe did: it disables an endpoint whose deliveries keep failing for several days.`,
           remediation:
-            'Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.',
+            'Check that the receiver returns a 2xx status, then re-enable the endpoint, or delete it if it is obsolete so it no longer reads as a coverage gap.',
           docsUrl: DOCS.manageWebhooks,
           affectedResourceId: ep.id,
           affectedResourceType: 'webhook_endpoint',
@@ -380,6 +387,72 @@ export const WEBHOOK_API_VERSION_MISMATCH: Rule = defineRule({
   },
 })
 
+/**
+ * Events this account's own endpoints or destinations subscribe to that Stripe
+ * retried and then gave up on. This is the early warning before Stripe disables the
+ * endpoint and WEBHOOK_ENDPOINT_DISABLED fires.
+ *
+ * `delivery_success=false` also covers deliveries to endpoints that belong to
+ * Connect platforms or installed apps, which the account can neither list nor fix.
+ * So only event types that one of the account's OWN endpoints or destinations
+ * subscribes to are counted, and the text says some may still belong to an app.
+ * Disabled endpoints count as subscribers: Stripe may have disabled the very
+ * endpoint that dropped the events.
+ */
+export const WEBHOOK_DELIVERIES_FAILING: Rule = defineRule({
+  id: 'WEBHOOK_DELIVERIES_FAILING',
+  name: 'Webhook events are not being delivered',
+  severity: 'medium',
+  category: 'webhooks',
+  requires: ['webhook_endpoints', 'events'],
+  check: (snapshot: StripeAccountSnapshot, options?: RuleOptions): Finding[] => {
+    const summary = snapshot.undeliveredEvents
+    // null = region unreadable/denied (deep fetch degraded), never a finding.
+    if (summary === null) return []
+    // Same guarded-override idiom as WEBHOOK_TOO_MANY_ENDPOINTS.
+    const override = options?.threshold
+    const threshold =
+      typeof override === 'number' && Number.isFinite(override) && override >= 0
+        ? override
+        : DEFAULT_UNDELIVERED_EVENTS
+    const subscribed = destinationEvents(snapshot)
+    for (const ep of snapshot.webhookEndpoints)
+      for (const event of ep.enabledEvents) subscribed.add(event)
+    const own = Object.entries(summary.byType)
+      .filter(([type]) => subscribed.has('*') || subscribed.has(type))
+      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+    const count = own.reduce((sum, [, n]) => sum + n, 0)
+    if (count <= threshold) return []
+    const total = `${count}${summary.capped ? '+' : ''}`
+    const one = total === '1'
+    const shown = own.slice(0, 5).map(([type, n]) => `${type} (${n})`)
+    const more = own.length - shown.length
+    const critical = own.map(([type]) => type).filter((t) => BILLING_CRITICAL_EVENTS.includes(t))
+    return [
+      buildFinding(WEBHOOK_DELIVERIES_FAILING, {
+        title: `${total} webhook event${one ? ' was' : 's were'} never delivered`,
+        description:
+          `${total} event${one ? '' : 's'} created 3 to 10 days ago never reached at least one endpoint that ` +
+          `should have received ${one ? 'it' : 'them'}, and Stripe's automatic retries are over: ` +
+          `${shown.join(', ')}${more > 0 ? ` and ${more} more type${more === 1 ? '' : 's'}` : ''}. ` +
+          (critical.length > 0
+            ? `That includes billing-critical events (${critical.join(', ')}), so failed payments or ` +
+              `cancellations may not have reached your systems. `
+            : '') +
+          `Stripe disables an endpoint whose deliveries keep failing for several days. Stripe's count also ` +
+          `covers endpoints owned by connected platforms and apps, so some of these may not be yours.`,
+        remediation:
+          'Open the endpoint under Workbench → Webhooks to see the failed deliveries and the response your ' +
+          'server gave. Make the handler return a 2xx status before doing slow work, then process the missed ' +
+          'events by listing them with `delivery_success=false`. Delete the endpoint if nothing uses it.',
+        docsUrl: DOCS.undeliveredEvents,
+        affectedResourceId: null,
+        affectedResourceType: 'account',
+      }),
+    ]
+  },
+})
+
 /** The webhook rule cluster, in stable order. Aggregated into ALL_RULES by `index.ts`. */
 export const webhookRules: Rule[] = [
   WEBHOOK_SELECT_ALL,
@@ -390,4 +463,5 @@ export const webhookRules: Rule[] = [
   WEBHOOK_SELECTION_REQUIRED_MISSED,
   WEBHOOK_TEST_ENDPOINT_IN_LIVE,
   WEBHOOK_API_VERSION_MISMATCH,
+  WEBHOOK_DELIVERIES_FAILING,
 ]

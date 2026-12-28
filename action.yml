@@ -35,7 +35,7 @@ inputs:
     required: false
     default: ''
   deep:
-    description: 'Set to "true" to also audit subscriptions, meters and coupons. The key needs the extra read permissions listed in the README; regions it cannot read are skipped and the grade is marked partial.'
+    description: 'Set to "true" to also audit subscriptions, meters, coupons and undelivered webhook events. The key needs the extra read permissions listed in the README; regions it cannot read are skipped and the grade is marked partial.'
     required: false
     default: 'false'
   working-directory:
@@ -61,9 +61,10 @@ runs:
   steps:
     # ── Machine path: JSON audit + gate. Captures the gate exit WITHOUT aborting
     # the composite (set +e) so the render/comment steps below always run; the gate
-    # is re-applied last (see "Apply audit gate"). Inputs are env-mediated — never
+    # is re-applied last (see "Apply audit gate"). The same audit also writes the
+    # Markdown report when the version supports it. Inputs are env-mediated — never
     # ${{ }} in the run body — so the key stays off the argv (S1) and no input can
-    # inject shell (S2). The human-facing render is a separate --output markdown run.
+    # inject shell (S2).
     - id: audit
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -78,6 +79,16 @@ runs:
         # Build the argv conditionally so an empty --baseline is omitted (an empty
         # path would otherwise be a config error).
         args=(--output json --fail-on "$INPUT_FAIL_ON")
+        # One audit, two reports: JSON for the gate, Markdown for people. Versions
+        # up to 0.4.0 have no --markdown-file; for those the next step audits again.
+        rm -f "$RUNNER_TEMP/stripe-audit.md"
+        one_run=false
+        help=$(npx stripe-audit@"$INPUT_VERSION" --help || true)
+        if [[ "$help" == *--markdown-file* ]]; then
+          one_run=true
+          args+=(--markdown-file "$RUNNER_TEMP/stripe-audit.md")
+        fi
+        echo "one_run=$one_run" >> "$GITHUB_OUTPUT"
         if [ -n "$INPUT_BASELINE" ]; then
           args+=(--baseline "$INPUT_BASELINE")
         fi
@@ -102,7 +113,8 @@ runs:
         '
 
     # ── Human path: ONE Markdown render, shown twice (job summary + PR comment).
-    # Display-only — no --fail-on — so a finding can never abort the render.
+    # The audit step already wrote it, except on versions without --markdown-file,
+    # which are audited a second time here (display only, so its exit code is ignored).
     - id: render
       shell: bash
       working-directory: ${{ inputs.working-directory }}
@@ -111,18 +123,27 @@ runs:
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_DEEP: ${{ inputs.deep }}
         INPUT_VERSION: ${{ inputs.version }}
+        ONE_RUN: ${{ steps.audit.outputs.one_run }}
+        AUDIT_EXIT: ${{ steps.audit.outputs.audit_exit }}
       run: |
         set -euo pipefail
-        args=(--output markdown)
-        if [ -n "$INPUT_BASELINE" ]; then
-          args+=(--baseline "$INPUT_BASELINE")
+        if [ "$ONE_RUN" != "true" ]; then
+          args=(--output markdown)
+          if [ -n "$INPUT_BASELINE" ]; then
+            args+=(--baseline "$INPUT_BASELINE")
+          fi
+          if [ "$INPUT_DEEP" = "true" ]; then
+            args+=(--deep)
+          fi
+          set +e
+          npx stripe-audit@"$INPUT_VERSION" "${args[@]}" > "$RUNNER_TEMP/stripe-audit.md"
+          set -e
         fi
-        if [ "$INPUT_DEEP" = "true" ]; then
-          args+=(--deep)
+        # No report means no audit (a bad key, a Stripe error). Say so, rather than
+        # leave an empty summary and an empty PR comment.
+        if [ ! -s "$RUNNER_TEMP/stripe-audit.md" ]; then
+          echo "**stripe-audit did not complete** (exit $AUDIT_EXIT). The job log has the reason." > "$RUNNER_TEMP/stripe-audit.md"
         fi
-        set +e
-        npx stripe-audit@"$INPUT_VERSION" "${args[@]}" > "$RUNNER_TEMP/stripe-audit.md"
-        set -e
         cat "$RUNNER_TEMP/stripe-audit.md" >> "$GITHUB_STEP_SUMMARY"
 
     # ── Sticky PR comment (pull_request events only): find-or-update on the hidden

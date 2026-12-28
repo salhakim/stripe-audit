@@ -10,13 +10,7 @@
  * inert, structurally-encoded data. One hostile result, all four reporters.
  */
 import { describe, it, expect } from 'vitest'
-import {
-  renderJson,
-  renderMarkdown,
-  renderHtml,
-  renderConsole,
-  stripAnsi,
-} from '../../src/report'
+import { renderJson, renderMarkdown, renderHtml, renderConsole, stripAnsi } from '../../src/report'
 import type { AuditResult } from '../../src/report'
 import type { Finding } from '../../src/types'
 

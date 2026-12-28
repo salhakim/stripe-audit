@@ -5,9 +5,7 @@
   "livemode": true,
   "account": {
     "id": "acct_clean",
-    "defaultAccountTaxIds": [
-      "txi_1"
-    ],
+    "defaultAccountTaxIds": ["txi_1"],
     "statementDescriptor": "ACME INC",
     "branding": {
       "icon": "file_icon",
@@ -22,9 +20,7 @@
       "id": "we_missing_critical",
       "url": "https://prod.example.com/hook",
       "status": "enabled",
-      "enabledEvents": [
-        "charge.succeeded"
-      ],
+      "enabledEvents": ["charge.succeeded"],
       "apiVersion": null,
       "description": null
     }
@@ -60,6 +56,7 @@
   "thinEventDestinations": [],
   "radarSettings": null,
   "coupons": null,
+  "undeliveredEvents": null,
   "scopeProbe": [
     {
       "scope": "account",
@@ -97,10 +94,6 @@
       "TEST_KEY_DETECTED_LIVE",
       "WEBHOOK_SELECTION_REQUIRED_MISSED"
     ],
-    "expectedSeverities": [
-      "critical",
-      "high",
-      "info"
-    ]
+    "expectedSeverities": ["critical", "high", "info"]
   }
 }

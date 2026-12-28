@@ -1,5 +1,3 @@
 {
-  "expectedRuleIds": [
-    "SUBSCRIPTIONS_PAST_DUE_ACCUMULATING"
-  ]
+  "expectedRuleIds": ["SUBSCRIPTIONS_PAST_DUE_ACCUMULATING"]
 }

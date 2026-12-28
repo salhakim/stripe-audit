@@ -28,9 +28,9 @@ _Full audit — every region scanned within limits._
 
 #### Webhook endpoint is disabled
 
-Endpoint https://a.example.com/h is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing.
+Endpoint https://a.example.com/h is disabled, so Stripe makes no delivery attempts to it, and no enabled endpoint serves the same URL path. Any handler that relied on it is receiving nothing. Someone may have disabled it, or Stripe did: it disables an endpoint whose deliveries keep failing for several days.
 
-**Fix:** Re-enable the endpoint once the receiver is healthy, or delete it if it is obsolete so it no longer reads as a coverage gap.
+**Fix:** Check that the receiver returns a 2xx status, then re-enable the endpoint, or delete it if it is obsolete so it no longer reads as a coverage gap.
 
 [Stripe docs](https://docs.stripe.com/events/manage-webhook-endpoints) · rule \`WEBHOOK_ENDPOINT_DISABLED\`
 
@@ -268,6 +268,7 @@ No default account tax IDs are set, so your business tax registration number doe
 
 ## Skipped rules
 
+- \`WEBHOOK_DELIVERIES_FAILING\` — requires-deep
 - \`BILLING_MODE_NOT_MIGRATED\` — requires-deep
 - \`TRIAL_WITHOUT_PAYMENT_COLLECTION\` — requires-deep
 - \`SUBSCRIPTIONS_PAST_DUE_ACCUMULATING\` — requires-deep

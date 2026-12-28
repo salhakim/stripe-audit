@@ -42,7 +42,8 @@ export const TEST_KEY_DETECTED_LIVE: Rule = defineRule({
         title: 'Test-mode key is seeing live data',
         description:
           'The audit key has a test prefix but the account responses report livemode=true. The key/environment is misconfigured — test tooling may be operating on real production data.',
-        remediation: 'Confirm which environment you intend to audit and use a key whose prefix matches it.',
+        remediation:
+          'Confirm which environment you intend to audit and use a key whose prefix matches it.',
         docsUrl: DOCS.apiKeys,
         affectedResourceId: null,
         affectedResourceType: 'account',
@@ -133,7 +134,8 @@ export const ACCOUNT_CHARGES_DISABLED: Rule = defineRule({
           title: 'Account is not able to create charges',
           description:
             'The account reports it cannot currently create charges. Every payment attempt will fail until this is resolved — usually an onboarding or verification gap.',
-          remediation: 'Complete account onboarding / verification in the Stripe Dashboard so charges are enabled.',
+          remediation:
+            'Complete account onboarding / verification in the Stripe Dashboard so charges are enabled.',
           docsUrl: DOCS.account,
           affectedResourceId: snapshot.account.id || null,
           affectedResourceType: 'account',
@@ -164,7 +166,8 @@ export const ACCOUNT_REQUIREMENTS_DUE: Rule = defineRule({
       buildFinding(ACCOUNT_REQUIREMENTS_DUE, {
         title: 'Account has outstanding requirements',
         description: `Stripe reports outstanding account requirements (${detail}). Unmet requirements can disable charges or payouts, interrupting revenue.`,
-        remediation: 'Submit the outstanding requirements in the Stripe Dashboard before they disable the account.',
+        remediation:
+          'Submit the outstanding requirements in the Stripe Dashboard before they disable the account.',
         docsUrl: DOCS.account,
         affectedResourceId: snapshot.account.id || null,
         affectedResourceType: 'account',

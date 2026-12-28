@@ -208,7 +208,10 @@ export function scoreQualifier(result: AuditResult): string {
 }
 
 /** Plain-text explanation of a partial audit. Region names are `RuleScope` tokens, not account input. */
-export function describeDenied(result: AuditResult, format: (region: string) => string = (r) => r): string {
+export function describeDenied(
+  result: AuditResult,
+  format: (region: string) => string = (r) => r,
+): string {
   const count = result.skipped.filter((s) => s.reason !== 'requires-deep').length
   return (
     `the key could not read: ${(result.denied ?? []).map(format).join(', ')}. ` +
@@ -225,7 +228,9 @@ export function describeDenied(result: AuditResult, format: (region: string) => 
  */
 export function describeFilter(filter: RuleFilter): string {
   const parts: string[] = []
-  if (filter.severity && filter.severity.length > 0) parts.push(`severity=${filter.severity.join(',')}`)
-  if (filter.category && filter.category.length > 0) parts.push(`category=${filter.category.join(',')}`)
+  if (filter.severity && filter.severity.length > 0)
+    parts.push(`severity=${filter.severity.join(',')}`)
+  if (filter.category && filter.category.length > 0)
+    parts.push(`category=${filter.category.join(',')}`)
   return parts.join(', ')
 }

@@ -136,80 +136,83 @@ describe.runIf(TOOLING_PRESENT)('export-public.sh', () => {
   })
 })
 
-describe.runIf(TOOLING_PRESENT)('verify-export-clean.sh — each guard fails closed on a seeded leak', () => {
-  it('bad usage / missing target dir → exit 2', () => {
-    const r = sh(VERIFY, [join(tmpdir(), 'c7-does-not-exist-' + process.pid)])
-    expect(r.status).toBe(2)
-  })
+describe.runIf(TOOLING_PRESENT)(
+  'verify-export-clean.sh — each guard fails closed on a seeded leak',
+  () => {
+    it('bad usage / missing target dir → exit 2', () => {
+      const r = sh(VERIFY, [join(tmpdir(), 'c7-does-not-exist-' + process.pid)])
+      expect(r.status).toBe(2)
+    })
 
-  it('framework-footprint PATH present → non-zero', () => {
-    const probe = freshDir('c7-fp-')
-    mkdirSync(join(probe, '.claude'), { recursive: true })
-    writeFileSync(join(probe, '.claude', 'settings.json'), '{}')
-    expect(sh(VERIFY, [probe]).status).not.toBe(0)
-  })
+    it('framework-footprint PATH present → non-zero', () => {
+      const probe = freshDir('c7-fp-')
+      mkdirSync(join(probe, '.claude'), { recursive: true })
+      writeFileSync(join(probe, '.claude', 'settings.json'), '{}')
+      expect(sh(VERIFY, [probe]).status).not.toBe(0)
+    })
 
-  it('framework-BRAND term in content → non-zero', () => {
-    const probe = freshDir('c7-brand-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    writeFileSync(join(probe, 'src', 'x.ts'), `// ${BRAND} loop marker\n`)
-    expect(sh(VERIFY, [probe]).status).not.toBe(0)
-  })
+    it('framework-BRAND term in content → non-zero', () => {
+      const probe = freshDir('c7-brand-')
+      mkdirSync(join(probe, 'src'), { recursive: true })
+      writeFileSync(join(probe, 'src', 'x.ts'), `// ${BRAND} loop marker\n`)
+      expect(sh(VERIFY, [probe]).status).not.toBe(0)
+    })
 
-  it('a real secret in content → non-zero (via whichever scanner runs)', () => {
-    const probe = freshDir('c7-secret-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    writeFileSync(join(probe, 'src', 'leak.ts'), `const k = "${FAKE_LIVE_KEY}"\n`)
-    expect(sh(VERIFY, [probe]).status).not.toBe(0)
-  })
+    it('a real secret in content → non-zero (via whichever scanner runs)', () => {
+      const probe = freshDir('c7-secret-')
+      mkdirSync(join(probe, 'src'), { recursive: true })
+      writeFileSync(join(probe, 'src', 'leak.ts'), `const k = "${FAKE_LIVE_KEY}"\n`)
+      expect(sh(VERIFY, [probe]).status).not.toBe(0)
+    })
 
-  it('MISSION-VOCABULARY (planted work-tracking IDs) in content → non-zero', () => {
-    const probe = freshDir('c7-vocab-')
-    mkdirSync(join(probe, 'docs'), { recursive: true })
-    writeFileSync(join(probe, 'docs', 'note.md'), `see ${FAKE_STORY_ID} and ${FAKE_OBS_REF}\n`)
-    const r = sh(VERIFY, [probe])
-    expect(r.status).not.toBe(0)
-    expect(r.stderr).toContain('MISSION-VOCABULARY')
-  })
+    it('MISSION-VOCABULARY (planted work-tracking IDs) in content → non-zero', () => {
+      const probe = freshDir('c7-vocab-')
+      mkdirSync(join(probe, 'docs'), { recursive: true })
+      writeFileSync(join(probe, 'docs', 'note.md'), `see ${FAKE_STORY_ID} and ${FAKE_OBS_REF}\n`)
+      const r = sh(VERIFY, [probe])
+      expect(r.status).not.toBe(0)
+      expect(r.stderr).toContain('MISSION-VOCABULARY')
+    })
 
-  it('a private docs-cache path in content → non-zero', () => {
-    const probe = freshDir('c7-cache-')
-    mkdirSync(join(probe, 'dist'), { recursive: true })
-    writeFileSync(join(probe, 'dist', 'cli.js'), `const e = "${FAKE_CACHE_PATH}"\n`)
-    const r = sh(VERIFY, [probe])
-    expect(r.status).not.toBe(0)
-    expect(r.stderr).toContain('docs-cache')
-  })
+    it('a private docs-cache path in content → non-zero', () => {
+      const probe = freshDir('c7-cache-')
+      mkdirSync(join(probe, 'dist'), { recursive: true })
+      writeFileSync(join(probe, 'dist', 'cli.js'), `const e = "${FAKE_CACHE_PATH}"\n`)
+      const r = sh(VERIFY, [probe])
+      expect(r.status).not.toBe(0)
+      expect(r.stderr).toContain('docs-cache')
+    })
 
-  it('the ignore configs may name the docs cache (that is how it stays out)', () => {
-    const probe = freshDir('c7-cacheok-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    writeFileSync(join(probe, 'src', 'ok.ts'), 'export const ok = true\n')
-    const dir = FAKE_CACHE_PATH.split('/')[0] + '/'
-    writeFileSync(join(probe, '.gitignore'), `${dir}\n`)
-    writeFileSync(join(probe, '.npmignore'), `${dir}\n`)
-    expect(sh(VERIFY, [probe]).stderr).not.toContain('docs-cache')
-  })
+    it('the ignore configs may name the docs cache (that is how it stays out)', () => {
+      const probe = freshDir('c7-cacheok-')
+      mkdirSync(join(probe, 'src'), { recursive: true })
+      writeFileSync(join(probe, 'src', 'ok.ts'), 'export const ok = true\n')
+      const dir = FAKE_CACHE_PATH.split('/')[0] + '/'
+      writeFileSync(join(probe, '.gitignore'), `${dir}\n`)
+      writeFileSync(join(probe, '.npmignore'), `${dir}\n`)
+      expect(sh(VERIFY, [probe]).stderr).not.toContain('docs-cache')
+    })
 
-  it('MISSION-VOCABULARY catches a STANDALONE camp ID with no upper bound', () => {
-    const probe = freshDir('c7-highid-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    writeFileSync(join(probe, 'src', 'x.ts'), `// the ${FAKE_HIGH_CAMP_ID} config knobs\n`)
-    const r = sh(VERIFY, [probe])
-    expect(r.status, 'a standalone camp ID above the old ceiling must be refused').not.toBe(0)
-    expect(r.stderr).toContain('MISSION-VOCABULARY')
-  })
+    it('MISSION-VOCABULARY catches a STANDALONE camp ID with no upper bound', () => {
+      const probe = freshDir('c7-highid-')
+      mkdirSync(join(probe, 'src'), { recursive: true })
+      writeFileSync(join(probe, 'src', 'x.ts'), `// the ${FAKE_HIGH_CAMP_ID} config knobs\n`)
+      const r = sh(VERIFY, [probe])
+      expect(r.status, 'a standalone camp ID above the old ceiling must be refused').not.toBe(0)
+      expect(r.stderr).toContain('MISSION-VOCABULARY')
+    })
 
-  it('benign lookalikes (ASCII "C0 control bytes", grade copy) stay clean', () => {
-    const probe = freshDir('c7-benign-')
-    mkdirSync(join(probe, 'docs'), { recursive: true })
-    writeFileSync(
-      join(probe, 'docs', 'note.md'),
-      'C0 control bytes are stripped; a C grade is a 70; section 3b applies.\n',
-    )
-    expect(sh(VERIFY, [probe]).status).toBe(0)
-  })
-})
+    it('benign lookalikes (ASCII "C0 control bytes", grade copy) stay clean', () => {
+      const probe = freshDir('c7-benign-')
+      mkdirSync(join(probe, 'docs'), { recursive: true })
+      writeFileSync(
+        join(probe, 'docs', 'note.md'),
+        'C0 control bytes are stripped; a C grade is a 70; section 3b applies.\n',
+      )
+      expect(sh(VERIFY, [probe]).status).toBe(0)
+    })
+  },
+)
 
 /**
  * The additive regex backstop closes gitleaks' path-allowlist blind spot: the
@@ -218,118 +221,124 @@ describe.runIf(TOOLING_PRESENT)('verify-export-clean.sh — each guard fails clo
  * pasted into those files. The always-run backstop has no path allowlist, so the
  * guard rejects it anyway. (Confirmed via adversarial verification.)
  */
-describe.runIf(TOOLING_PRESENT)('verify-export-clean.sh — additive backstop closes the docs/ allowlist blind spot', () => {
-  it('catches a real live key in an ALLOWLISTED docs/ path', () => {
-    const probe = freshDir('c7-docs-')
-    mkdirSync(join(probe, 'docs'), { recursive: true })
-    copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
-    writeFileSync(
-      join(probe, 'docs', 'rules.md'),
-      `Example: export STRIPE_SECRET_KEY=${FAKE_LIVE_KEY}\n`,
-    )
-    expect(sh(VERIFY, [probe]).status).not.toBe(0)
-  })
+describe.runIf(TOOLING_PRESENT)(
+  'verify-export-clean.sh — additive backstop closes the docs/ allowlist blind spot',
+  () => {
+    it('catches a real live key in an ALLOWLISTED docs/ path', () => {
+      const probe = freshDir('c7-docs-')
+      mkdirSync(join(probe, 'docs'), { recursive: true })
+      copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
+      writeFileSync(
+        join(probe, 'docs', 'rules.md'),
+        `Example: export STRIPE_SECRET_KEY=${FAKE_LIVE_KEY}\n`,
+      )
+      expect(sh(VERIFY, [probe]).status).not.toBe(0)
+    })
 
-  it('catches a real webhook secret in an ALLOWLISTED README.md', () => {
-    const probe = freshDir('c7-readme-')
-    copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
-    writeFileSync(join(probe, 'README.md'), `Set WEBHOOK=${FAKE_WEBHOOK}\n`)
-    expect(sh(VERIFY, [probe]).status).not.toBe(0)
-  })
+    it('catches a real webhook secret in an ALLOWLISTED README.md', () => {
+      const probe = freshDir('c7-readme-')
+      copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
+      writeFileSync(join(probe, 'README.md'), `Set WEBHOOK=${FAKE_WEBHOOK}\n`)
+      expect(sh(VERIFY, [probe]).status).not.toBe(0)
+    })
 
-  it('does NOT flag a documented placeholder in docs/', () => {
-    const probe = freshDir('c7-ph-')
-    mkdirSync(join(probe, 'docs'), { recursive: true })
-    copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
-    writeFileSync(
-      join(probe, 'docs', 'x.md'),
-      'export STRIPE_SECRET_KEY=rk_test_your_restricted_readonly_key_here\n',
-    )
-    const r = sh(VERIFY, [probe])
-    expect(r.status, r.stderr).toBe(0)
-  })
+    it('does NOT flag a documented placeholder in docs/', () => {
+      const probe = freshDir('c7-ph-')
+      mkdirSync(join(probe, 'docs'), { recursive: true })
+      copyFileSync(join(REPO, '.gitleaks.toml'), join(probe, '.gitleaks.toml'))
+      writeFileSync(
+        join(probe, 'docs', 'x.md'),
+        'export STRIPE_SECRET_KEY=rk_test_your_restricted_readonly_key_here\n',
+      )
+      const r = sh(VERIFY, [probe])
+      expect(r.status, r.stderr).toBe(0)
+    })
 
-  it('passes a CLEAN config-less tree (no bash-3.2 empty-array crash under set -u)', () => {
-    const probe = freshDir('c7-noconf-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    // No .gitleaks.toml at root → gitleaks runs without -c; must not crash.
-    writeFileSync(join(probe, 'src', 'ok.ts'), 'export const ok = true\n')
-    const r = sh(VERIFY, [probe])
-    expect(r.status, r.stderr).toBe(0)
-  })
-})
+    it('passes a CLEAN config-less tree (no bash-3.2 empty-array crash under set -u)', () => {
+      const probe = freshDir('c7-noconf-')
+      mkdirSync(join(probe, 'src'), { recursive: true })
+      // No .gitleaks.toml at root → gitleaks runs without -c; must not crash.
+      writeFileSync(join(probe, 'src', 'ok.ts'), 'export const ok = true\n')
+      const r = sh(VERIFY, [probe])
+      expect(r.status, r.stderr).toBe(0)
+    })
+  },
+)
 
 /**
  * Belt-and-suspenders secret detection. Force the regex backstop by
  * running with a sanitized PATH that exposes only the coreutils the guard needs —
  * NOT gitleaks and NOT docker — so the failover chain reaches layer (c).
  */
-describe.runIf(TOOLING_PRESENT)('verify-export-clean.sh — regex backstop failover (no gitleaks, no docker)', () => {
-  let sandboxPath: string | null = null
+describe.runIf(TOOLING_PRESENT)(
+  'verify-export-clean.sh — regex backstop failover (no gitleaks, no docker)',
+  () => {
+    let sandboxPath: string | null = null
 
-  beforeAll(() => {
-    const bin = freshDir('c7-bin-')
-    // Symlink only the utilities the guard invokes; omit gitleaks + docker.
-    const need = ['bash', 'sh', 'grep', 'find', 'head', 'sed', 'cat', 'ls', 'rm', 'mkdir']
-    let ok = true
-    for (const u of need) {
-      const w = spawnSync('bash', ['-lc', `command -v ${u}`], { encoding: 'utf8' })
-      const resolved = w.stdout.trim()
-      if (!resolved) continue
-      try {
-        mkdirSync(dirname(join(bin, u)), { recursive: true })
-        symlinkSync(resolved, join(bin, u))
-      } catch {
-        ok = false
+    beforeAll(() => {
+      const bin = freshDir('c7-bin-')
+      // Symlink only the utilities the guard invokes; omit gitleaks + docker.
+      const need = ['bash', 'sh', 'grep', 'find', 'head', 'sed', 'cat', 'ls', 'rm', 'mkdir']
+      let ok = true
+      for (const u of need) {
+        const w = spawnSync('bash', ['-lc', `command -v ${u}`], { encoding: 'utf8' })
+        const resolved = w.stdout.trim()
+        if (!resolved) continue
+        try {
+          mkdirSync(dirname(join(bin, u)), { recursive: true })
+          symlinkSync(resolved, join(bin, u))
+        } catch {
+          ok = false
+        }
       }
-    }
-    // Sanity: gitleaks/docker must NOT resolve under the sandbox PATH.
-    const probe = spawnSync('bash', ['-lc', 'command -v gitleaks || true'], {
-      encoding: 'utf8',
-      env: { ...process.env, PATH: bin },
+      // Sanity: gitleaks/docker must NOT resolve under the sandbox PATH.
+      const probe = spawnSync('bash', ['-lc', 'command -v gitleaks || true'], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: bin },
+      })
+      if (ok && probe.stdout.trim() === '') sandboxPath = bin
     })
-    if (ok && probe.stdout.trim() === '') sandboxPath = bin
-  })
 
-  it('passes a clean tree via the backstop and warns DEGRADED', () => {
-    if (!sandboxPath) return // platform could not build a tool sandbox; covered elsewhere
-    const clean = freshDir('c7-clean-')
-    mkdirSync(join(clean, 'src'), { recursive: true })
-    writeFileSync(join(clean, 'src', 'ok.ts'), 'export const ok = true\n')
-    const r = sh(VERIFY, [clean], { PATH: sandboxPath })
-    expect(r.status, r.stderr).toBe(0)
-    expect(r.stderr).toMatch(/DEGRADED/)
-  })
+    it('passes a clean tree via the backstop and warns DEGRADED', () => {
+      if (!sandboxPath) return // platform could not build a tool sandbox; covered elsewhere
+      const clean = freshDir('c7-clean-')
+      mkdirSync(join(clean, 'src'), { recursive: true })
+      writeFileSync(join(clean, 'src', 'ok.ts'), 'export const ok = true\n')
+      const r = sh(VERIFY, [clean], { PATH: sandboxPath })
+      expect(r.status, r.stderr).toBe(0)
+      expect(r.stderr).toMatch(/DEGRADED/)
+    })
 
-  it('still catches a live key and a webhook secret via the backstop', () => {
-    if (!sandboxPath) return
-    for (const secret of [FAKE_LIVE_KEY, FAKE_WEBHOOK]) {
-      const probe = freshDir('c7-bs-')
+    it('still catches a live key and a webhook secret via the backstop', () => {
+      if (!sandboxPath) return
+      for (const secret of [FAKE_LIVE_KEY, FAKE_WEBHOOK]) {
+        const probe = freshDir('c7-bs-')
+        mkdirSync(join(probe, 'src'), { recursive: true })
+        writeFileSync(join(probe, 'src', 'leak.ts'), `const k = "${secret}"\n`)
+        expect(sh(VERIFY, [probe], { PATH: sandboxPath }).status).not.toBe(0)
+      }
+    })
+
+    it('honors gitleaks:allow even in the backstop', () => {
+      if (!sandboxPath) return
+      const probe = freshDir('c7-allow-')
       mkdirSync(join(probe, 'src'), { recursive: true })
-      writeFileSync(join(probe, 'src', 'leak.ts'), `const k = "${secret}"\n`)
-      expect(sh(VERIFY, [probe], { PATH: sandboxPath }).status).not.toBe(0)
-    }
-  })
+      // Same key shape, but sentinel-marked → must NOT trip the backstop.
+      writeFileSync(
+        join(probe, 'src', 'fixture.ts'),
+        `const fixture = "${FAKE_LIVE_KEY}" // gitleaks:allow\n`,
+      )
+      const r = sh(VERIFY, [probe], { PATH: sandboxPath })
+      expect(r.status, r.stderr).toBe(0)
+    })
 
-  it('honors gitleaks:allow even in the backstop', () => {
-    if (!sandboxPath) return
-    const probe = freshDir('c7-allow-')
-    mkdirSync(join(probe, 'src'), { recursive: true })
-    // Same key shape, but sentinel-marked → must NOT trip the backstop.
-    writeFileSync(
-      join(probe, 'src', 'fixture.ts'),
-      `const fixture = "${FAKE_LIVE_KEY}" // gitleaks:allow\n`,
-    )
-    const r = sh(VERIFY, [probe], { PATH: sandboxPath })
-    expect(r.status, r.stderr).toBe(0)
-  })
-
-  it('fails CLOSED under VERIFY_STRICT_GITLEAKS=1 when no scanner is available', () => {
-    if (!sandboxPath) return
-    const clean = freshDir('c7-strict-')
-    mkdirSync(join(clean, 'src'), { recursive: true })
-    writeFileSync(join(clean, 'src', 'ok.ts'), 'export const ok = true\n')
-    const r = sh(VERIFY, [clean], { PATH: sandboxPath, VERIFY_STRICT_GITLEAKS: '1' })
-    expect(r.status).not.toBe(0)
-  })
-})
+    it('fails CLOSED under VERIFY_STRICT_GITLEAKS=1 when no scanner is available', () => {
+      if (!sandboxPath) return
+      const clean = freshDir('c7-strict-')
+      mkdirSync(join(clean, 'src'), { recursive: true })
+      writeFileSync(join(clean, 'src', 'ok.ts'), 'export const ok = true\n')
+      const r = sh(VERIFY, [clean], { PATH: sandboxPath, VERIFY_STRICT_GITLEAKS: '1' })
+      expect(r.status).not.toBe(0)
+    })
+  },
+)

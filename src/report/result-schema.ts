@@ -31,6 +31,7 @@ export const RULE_SCOPES = [
   'meters',
   'event_destinations',
   'coupons',
+  'events',
 ] as const satisfies readonly RuleScope[]
 
 // Compile-time proof the list above names every RuleScope member.
@@ -52,7 +53,9 @@ const FindingSchema = z
       .string()
       .nullable()
       .describe('Stripe id of the affected object; null for an account-wide finding.'),
-    affectedResourceType: z.string().describe("Kind of object, e.g. 'price'; 'account' when account-wide."),
+    affectedResourceType: z
+      .string()
+      .describe("Kind of object, e.g. 'price'; 'account' when account-wide."),
     description: z.string().describe('What is wrong and why it costs revenue.'),
     remediation: z.string().describe('The one action that clears the finding.'),
     docsUrl: z.string().describe('Stripe documentation for the fix.'),
@@ -68,13 +71,22 @@ const SummarySchema = z
     low: z.number().int().nonnegative(),
     info: z.number().int().nonnegative(),
     total: z.number().int().nonnegative().describe('Active findings.'),
-    rulesRun: z.number().int().nonnegative().describe('Rules evaluated (catalog size minus skipped).'),
+    rulesRun: z
+      .number()
+      .int()
+      .nonnegative()
+      .describe('Rules evaluated (catalog size minus skipped).'),
     rulesPassed: z
       .number()
       .int()
       .nonnegative()
       .describe('Rules that ran and produced no finding, active or suppressed.'),
-    score: z.number().int().min(0).max(100).describe('0–100; each failing rule deducts its severity weight once.'),
+    score: z
+      .number()
+      .int()
+      .min(0)
+      .max(100)
+      .describe('0–100; each failing rule deducts its severity weight once.'),
     grade: z.enum(['A', 'B', 'C', 'D', 'F']),
     suppressed: z.number().int().nonnegative().describe('Findings muted by --ignore or config.'),
   })

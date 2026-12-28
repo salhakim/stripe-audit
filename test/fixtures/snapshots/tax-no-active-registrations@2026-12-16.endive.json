@@ -5,9 +5,7 @@
   "livemode": false,
   "account": {
     "id": "acct_clean",
-    "defaultAccountTaxIds": [
-      "txi_1"
-    ],
+    "defaultAccountTaxIds": ["txi_1"],
     "statementDescriptor": "ACME INC",
     "branding": {
       "icon": "file_icon",
@@ -53,10 +51,7 @@
       "subscriptionUpdate": true,
       "loginPage": true,
       "subscriptionUpdateProration": "create_prorations",
-      "subscriptionUpdateAllowedUpdates": [
-        "price",
-        "quantity"
-      ],
+      "subscriptionUpdateAllowedUpdates": ["price", "quantity"],
       "defaultReturnUrl": "https://example.com/account"
     }
   ],
@@ -76,6 +71,7 @@
   "thinEventDestinations": [],
   "radarSettings": null,
   "coupons": null,
+  "undeliveredEvents": null,
   "scopeProbe": [
     {
       "scope": "account",
@@ -107,11 +103,7 @@
     "description": "Stripe Tax is active (provider stripe) but GET /v1/tax/registrations?status=active returned nothing, so every calculation returns zero tax.",
     "capturedAt": "2026-12-21T00:00:00Z",
     "capturedApiVersion": "2026-12-16.endive",
-    "expectedRules": [
-      "TAX_NO_ACTIVE_REGISTRATIONS"
-    ],
-    "expectedSeverities": [
-      "high"
-    ]
+    "expectedRules": ["TAX_NO_ACTIVE_REGISTRATIONS"],
+    "expectedSeverities": ["high"]
   }
 }

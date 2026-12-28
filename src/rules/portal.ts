@@ -90,16 +90,13 @@ export const PORTAL_PAYMENT_UPDATE_DISABLED: Rule = defineRule({
   category: 'billing',
   requires: ['billing_portal'],
   check: (snapshot) =>
-    defaultFeatureRule(
-      PORTAL_PAYMENT_UPDATE_DISABLED,
-      (c) => !c.paymentMethodUpdate,
-      {
-        title: 'Customer portal does not allow payment method updates',
-        description:
-          'The default portal disables payment-method updates, so customers with an expiring or failing card cannot fix it themselves — a leading cause of involuntary churn.',
-        remediation: 'Enable "Customer can update their payment methods" on the default portal configuration.',
-      },
-    )(snapshot),
+    defaultFeatureRule(PORTAL_PAYMENT_UPDATE_DISABLED, (c) => !c.paymentMethodUpdate, {
+      title: 'Customer portal does not allow payment method updates',
+      description:
+        'The default portal disables payment-method updates, so customers with an expiring or failing card cannot fix it themselves — a leading cause of involuntary churn.',
+      remediation:
+        'Enable "Customer can update their payment methods" on the default portal configuration.',
+    })(snapshot),
 })
 
 /** The default portal does not let customers cancel subscriptions. */
@@ -110,16 +107,13 @@ export const PORTAL_NO_CANCEL_FLOW: Rule = defineRule({
   category: 'billing',
   requires: ['billing_portal'],
   check: (snapshot) =>
-    defaultFeatureRule(
-      PORTAL_NO_CANCEL_FLOW,
-      (c) => !c.subscriptionCancel,
-      {
-        title: 'Customer portal does not offer self-serve cancellation',
-        description:
-          'The default portal disables subscription cancellation. Forcing cancellations through support frustrates customers and risks chargebacks / disputes.',
-        remediation: 'Enable "Customer can cancel subscriptions" on the default portal configuration.',
-      },
-    )(snapshot),
+    defaultFeatureRule(PORTAL_NO_CANCEL_FLOW, (c) => !c.subscriptionCancel, {
+      title: 'Customer portal does not offer self-serve cancellation',
+      description:
+        'The default portal disables subscription cancellation. Forcing cancellations through support frustrates customers and risks chargebacks / disputes.',
+      remediation:
+        'Enable "Customer can cancel subscriptions" on the default portal configuration.',
+    })(snapshot),
 })
 
 /** The default portal does not expose invoice history. */
@@ -130,16 +124,13 @@ export const PORTAL_NO_INVOICE_HISTORY: Rule = defineRule({
   category: 'billing',
   requires: ['billing_portal'],
   check: (snapshot) =>
-    defaultFeatureRule(
-      PORTAL_NO_INVOICE_HISTORY,
-      (c) => !c.invoiceHistory,
-      {
-        title: 'Customer portal does not show invoice history',
-        description:
-          'The default portal hides invoice history, so customers cannot self-serve receipts and billing records — a recurring support burden.',
-        remediation: 'Enable "Customer can view their invoice history" on the default portal configuration.',
-      },
-    )(snapshot),
+    defaultFeatureRule(PORTAL_NO_INVOICE_HISTORY, (c) => !c.invoiceHistory, {
+      title: 'Customer portal does not show invoice history',
+      description:
+        'The default portal hides invoice history, so customers cannot self-serve receipts and billing records — a recurring support burden.',
+      remediation:
+        'Enable "Customer can view their invoice history" on the default portal configuration.',
+    })(snapshot),
 })
 
 /** The default portal does not let customers update their billing details. */
@@ -150,16 +141,13 @@ export const PORTAL_NO_CUSTOMER_UPDATE: Rule = defineRule({
   category: 'billing',
   requires: ['billing_portal'],
   check: (snapshot) =>
-    defaultFeatureRule(
-      PORTAL_NO_CUSTOMER_UPDATE,
-      (c) => !c.customerUpdate,
-      {
-        title: 'Customer portal does not allow customer detail updates',
-        description:
-          'The default portal disables customer-detail updates (email, address, tax ID), so customers cannot keep their billing information current.',
-        remediation: 'Enable "Customer can update their information" on the default portal configuration.',
-      },
-    )(snapshot),
+    defaultFeatureRule(PORTAL_NO_CUSTOMER_UPDATE, (c) => !c.customerUpdate, {
+      title: 'Customer portal does not allow customer detail updates',
+      description:
+        'The default portal disables customer-detail updates (email, address, tax ID), so customers cannot keep their billing information current.',
+      remediation:
+        'Enable "Customer can update their information" on the default portal configuration.',
+    })(snapshot),
 })
 
 /** The default portal has the hosted login page disabled. */
@@ -170,16 +158,13 @@ export const PORTAL_LOGIN_PAGE_DISABLED: Rule = defineRule({
   category: 'billing',
   requires: ['billing_portal'],
   check: (snapshot) =>
-    defaultFeatureRule(
-      PORTAL_LOGIN_PAGE_DISABLED,
-      (c) => !c.loginPage,
-      {
-        title: 'Customer portal hosted login page is disabled',
-        description:
-          'The default portal has the hosted login page off, so there is no shareable self-serve URL — every portal visit must be deep-linked from your app.',
-        remediation: 'Enable the hosted login page on the default portal configuration if you want a standalone portal URL.',
-      },
-    )(snapshot),
+    defaultFeatureRule(PORTAL_LOGIN_PAGE_DISABLED, (c) => !c.loginPage, {
+      title: 'Customer portal hosted login page is disabled',
+      description:
+        'The default portal has the hosted login page off, so there is no shareable self-serve URL — every portal visit must be deep-linked from your app.',
+      remediation:
+        'Enable the hosted login page on the default portal configuration if you want a standalone portal URL.',
+    })(snapshot),
 })
 
 /**
@@ -201,8 +186,7 @@ export const PORTAL_PRORATION_NONE_ON_UPDATE: Rule = defineRule({
     return [
       buildFinding(PORTAL_PRORATION_NONE_ON_UPDATE, {
         title: 'Portal plan changes apply no proration',
-        description:
-          `The default portal lets customers change their subscription (${config.subscriptionUpdateAllowedUpdates.join(', ')}) but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.`,
+        description: `The default portal lets customers change their subscription (${config.subscriptionUpdateAllowedUpdates.join(', ')}) but sets proration to 'none'. Mid-cycle upgrades are not charged the prorated difference, leaking revenue on every in-portal plan change.`,
         remediation:
           "Set the portal's subscription-update proration behavior to 'create_prorations' (or 'always_invoice') so upgrades are billed correctly.",
         docsUrl: DOCS.customerPortal,
@@ -233,7 +217,7 @@ export const PORTAL_NO_RETURN_URL: Rule = defineRule({
       buildFinding(PORTAL_NO_RETURN_URL, {
         title: 'Customer portal shows no link back to your site',
         description:
-          "The default portal configuration has no default return URL, so the portal doesn't show the \"Return to\" link. Customers who finish in the portal have no way back to your site, unless every portal session you create passes its own return_url.",
+          'The default portal configuration has no default return URL, so the portal doesn\'t show the "Return to" link. Customers who finish in the portal have no way back to your site, unless every portal session you create passes its own return_url.',
         remediation:
           'Set a default redirect link on the default portal configuration (Settings → Billing → Customer portal), or pass return_url whenever you create a portal session.',
         docsUrl: DOCS.customerPortalIntegrate,

@@ -80,7 +80,7 @@ const AuditInput = z.object({
     .boolean()
     .optional()
     .describe(
-      'Also audit subscriptions, meters and coupons. Needs extra read permissions on the key; regions it cannot read are skipped and reported in `denied`.',
+      'Also audit subscriptions, meters, coupons and undelivered webhook events. Needs extra read permissions on the key; regions it cannot read are skipped and reported in `denied`.',
     ),
   severity: z
     .array(z.enum(SEVERITIES))

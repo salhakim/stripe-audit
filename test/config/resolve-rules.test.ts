@@ -1,6 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { resolveRules, RuleResolutionError, CONFIG_USAGE_EXIT } from '../../src/config/resolve-rules'
+import {
+  resolveRules,
+  RuleResolutionError,
+  CONFIG_USAGE_EXIT,
+} from '../../src/config/resolve-rules'
 import { ALL_RULES } from '../../src/rules/index'
 import { runRules } from '../../src/engine'
 import type { Rule, StripeAccountSnapshot } from '../../src/types'
@@ -18,7 +22,9 @@ function pluginRule(id: string): Rule {
 }
 
 const cleanSnapshot = () =>
-  JSON.parse(readFileSync('test/fixtures/snapshots/clean-account@2026-12-16.endive.json', 'utf8')) as StripeAccountSnapshot
+  JSON.parse(
+    readFileSync('test/fixtures/snapshots/clean-account@2026-12-16.endive.json', 'utf8'),
+  ) as StripeAccountSnapshot
 
 describe('resolveRules — core-only (default, zero plugins)', () => {
   it('returns exactly ALL_RULES (same length and same ids) for an empty/absent config', () => {
@@ -32,7 +38,9 @@ describe('resolveRules — core-only (default, zero plugins)', () => {
 
 describe('resolveRules — namespacing', () => {
   it("prefixes a plugin rule id as 'pluginKey/RULE_ID' and never rewrites core ids", () => {
-    const resolved = resolveRules({ plugins: [{ key: 'acme', rules: [pluginRule('CUSTOM_RULE')] }] })
+    const resolved = resolveRules({
+      plugins: [{ key: 'acme', rules: [pluginRule('CUSTOM_RULE')] }],
+    })
     const ids = resolved.map((r) => r.id)
     expect(ids).toContain('acme/CUSTOM_RULE')
     // core ids are untouched and never carry a '/'
@@ -45,7 +53,9 @@ describe('resolveRules — namespacing', () => {
 
   it('namespacing keeps a plugin rule distinct from a same-named core rule', () => {
     // 'WEBHOOK_SELECT_ALL' is a core id; 'acme/WEBHOOK_SELECT_ALL' must not collide.
-    const resolved = resolveRules({ plugins: [{ key: 'acme', rules: [pluginRule('WEBHOOK_SELECT_ALL')] }] })
+    const resolved = resolveRules({
+      plugins: [{ key: 'acme', rules: [pluginRule('WEBHOOK_SELECT_ALL')] }],
+    })
     expect(resolved.map((r) => r.id)).toContain('acme/WEBHOOK_SELECT_ALL')
     expect(resolved.map((r) => r.id)).toContain('WEBHOOK_SELECT_ALL')
   })
@@ -77,7 +87,9 @@ describe('resolveRules — collision is fail-loud (exit 2)', () => {
 
 describe('resolveRules — output is a valid runRules 2nd arg', () => {
   it('every resolved entry satisfies the Rule contract (non-empty requires) and runs', () => {
-    const resolved = resolveRules({ plugins: [{ key: 'acme', rules: [pluginRule('CUSTOM_RULE')] }] })
+    const resolved = resolveRules({
+      plugins: [{ key: 'acme', rules: [pluginRule('CUSTOM_RULE')] }],
+    })
     for (const rule of resolved) {
       expect(rule.requires.length).toBeGreaterThan(0)
     }

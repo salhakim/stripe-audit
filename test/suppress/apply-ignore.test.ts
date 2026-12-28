@@ -32,8 +32,16 @@ describe('parseSuppression', () => {
   })
 
   it('parses :resource and *:resource as resource-only', () => {
-    expect(parseSuppression(':we_123')).toEqual({ raw: ':we_123', ruleId: null, resourceId: 'we_123' })
-    expect(parseSuppression('*:we_123')).toEqual({ raw: '*:we_123', ruleId: null, resourceId: 'we_123' })
+    expect(parseSuppression(':we_123')).toEqual({
+      raw: ':we_123',
+      ruleId: null,
+      resourceId: 'we_123',
+    })
+    expect(parseSuppression('*:we_123')).toEqual({
+      raw: '*:we_123',
+      ruleId: null,
+      resourceId: 'we_123',
+    })
   })
 
   it('parses rule:resource', () => {
@@ -53,9 +61,10 @@ describe('parseSuppression', () => {
 
 describe('applyIgnore', () => {
   it('suppresses by rule id (every finding of that rule)', () => {
-    const r = applyIgnore([f('WEBHOOK_SELECT_ALL', 'we_1'), f('PRICE_NO_LOOKUP_KEY', 'price_a')], [
-      'WEBHOOK_SELECT_ALL',
-    ])
+    const r = applyIgnore(
+      [f('WEBHOOK_SELECT_ALL', 'we_1'), f('PRICE_NO_LOOKUP_KEY', 'price_a')],
+      ['WEBHOOK_SELECT_ALL'],
+    )
     expect(r.suppressed.map((x) => x.ruleId)).toEqual(['WEBHOOK_SELECT_ALL'])
     expect(r.active.map((x) => x.ruleId)).toEqual(['PRICE_NO_LOOKUP_KEY'])
     expect(r.unmatched).toEqual([])

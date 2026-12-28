@@ -62,6 +62,7 @@ product with no prices at all is invisible to it: `ALL_PRICES_INACTIVE` and
 | [`WEBHOOK_SELECTION_REQUIRED_MISSED`](#webhook_selection_required_missed) | base | webhooks | high |
 | [`WEBHOOK_TEST_ENDPOINT_IN_LIVE`](#webhook_test_endpoint_in_live) | base | webhooks | high |
 | [`WEBHOOK_API_VERSION_MISMATCH`](#webhook_api_version_mismatch) | base | webhooks | medium |
+| [`WEBHOOK_DELIVERIES_FAILING`](#webhook_deliveries_failing) | deep | webhooks | medium |
 | [`NO_CUSTOMER_PORTAL`](#no_customer_portal) | base | billing | high |
 | [`PORTAL_PAYMENT_UPDATE_DISABLED`](#portal_payment_update_disabled) | base | billing | high |
 | [`PORTAL_NO_CANCEL_FLOW`](#portal_no_cancel_flow) | base | billing | medium |
@@ -126,9 +127,11 @@ Webhook endpoint is disabled · `high` · `base`
   path. (An old endpoint left disabled after a version upgrade is not flagged:
   that is how Stripe's upgrade guide ends.)
 - **Why it matters:** Stripe makes no delivery attempts to a disabled endpoint, so
-  any handler that relied on it receives nothing.
-- **How to fix:** Re-enable the endpoint once the receiver is healthy, or delete
-  it if it is obsolete so it no longer reads as a coverage gap.
+  any handler that relied on it receives nothing. Stripe also disables an endpoint
+  by itself when its deliveries keep failing for several days.
+- **How to fix:** Check that the receiver returns a 2xx status, then re-enable the
+  endpoint, or delete it if it is obsolete so it no longer reads as a coverage
+  gap.
 - **Permission:** Webhook Endpoints (`webhook_read`)
 - **Docs:** https://docs.stripe.com/events/manage-webhook-endpoints
 
@@ -577,10 +580,29 @@ Account has outstanding requirements · `high` · `base`
 
 ## Deep rules (`--deep`)
 
-Deep rules read subscriptions, billing meters or coupons, and run only under `npx
-stripe-audit --deep` with the matching read permissions granted (see the [scopes
-reference](scopes-reference.md)). In a base run they are listed in the report's
-skipped section, never counted as passed.
+Deep rules read subscriptions, billing meters, coupons or undelivered events, and
+run only under `npx stripe-audit --deep` with the matching read permissions
+granted (see the [scopes reference](scopes-reference.md)). In a base run they are
+listed in the report's skipped section, never counted as passed.
+
+### WEBHOOK_DELIVERIES_FAILING
+Webhook events are not being delivered · `medium` · `deep`
+
+- **What:** Events created 3 to 10 days ago were never delivered, and Stripe's
+  automatic retries (up to 3 days in live mode) are over. Only event types that
+  one of the account's own endpoints or destinations subscribes to are counted.
+  The audit reads one page of up to 100 events and keeps only a count per event
+  type (tune with `ruleOptions.WEBHOOK_DELIVERIES_FAILING.threshold` in the config
+  file; default 0).
+- **Why it matters:** Your systems never heard about those changes, and Stripe
+  disables an endpoint whose deliveries keep failing for several days. This rule
+  can fire days before that happens.
+- **How to fix:** Open the endpoint under Workbench → Webhooks to see the failed
+  deliveries and the response your server gave. Make the handler return a 2xx
+  status before doing slow work, then process the missed events by listing them
+  with `delivery_success=false`. Delete the endpoint if nothing uses it.
+- **Permission:** Webhook Endpoints (`webhook_read`), Events (`event_read`)
+- **Docs:** https://docs.stripe.com/events/manage-webhook-endpoints#process-undelivered-events
 
 ### BILLING_MODE_NOT_MIGRATED
 Subscriptions not migrated to flexible billing mode · `low` · `deep`
@@ -792,7 +814,6 @@ duplicates a shipped rule, or its condition cannot occur). `npx stripe-audit
 |---|---|---|---|
 | `RADAR_SETUP_INTENTS_NOT_ENABLED` | api-gap | Radar SetupIntent screening is a Dashboard toggle with no API object to read | [link](https://support.stripe.com/questions/radar-for-setup-intents) |
 | `WEBHOOK_NO_SIGNING_SECRET` | api-gap | The endpoint object carries `secret`, but it is populated only at creation — later reads omit it, so presence cannot be checked | [link](https://docs.stripe.com/api/webhook_endpoints/object) |
-| `WEBHOOK_HIGH_FAILURE_RATE` | api-gap | No delivery metrics exist on any readable object; the v2 destination reports only status_details.disabled.reason, whose enum has no delivery-failure value | [link](https://docs.stripe.com/api/v2/core/event_destinations/object) |
 | `WEBHOOK_NO_RETRY_EVIDENCE` | api-gap | Retry and idempotency evidence lives in request logs, which no restricted key can read | [link](https://docs.stripe.com/api/v2/core/event_destinations/object) |
 | `SMART_RETRIES_DISABLED` | api-gap | The retry schedule is configured only in the Dashboard (Billing > Revenue recovery > Retries); no object exposes it | [link](https://docs.stripe.com/billing/revenue-recovery/smart-retries) |
 | `SUBSCRIPTION_DEFAULT_INCOMPLETE` | api-gap | There is no account-level subscription default to audit — the behavior is chosen per subscription at creation | [link](https://docs.stripe.com/api/subscriptions/object) |

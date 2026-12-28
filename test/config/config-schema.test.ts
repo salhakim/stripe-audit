@@ -22,9 +22,7 @@ describe('stripe-audit.config.schema.json', () => {
   })
 
   it('accepts a representative valid config', () => {
-    expect(
-      validate({ failOn: 'high', ignore: ['WEBHOOK_SELECT_ALL'], deep: true }),
-    ).toBe(true)
+    expect(validate({ failOn: 'high', ignore: ['WEBHOOK_SELECT_ALL'], deep: true })).toBe(true)
   })
 
   it('accepts a config carrying its own $schema reference', () => {
